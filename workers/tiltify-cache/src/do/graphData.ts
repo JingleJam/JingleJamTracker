@@ -5,7 +5,7 @@ import { EventResponse } from "tiltify-cache/responses";
 import { CHECK_ALARM_PATH, DURABLE_OBJECT_NAME, EVENT_API_PATH, GRAPH_STALE_MS, TIMELINE_API_PATH } from "tiltify-cache/constants";
 import { getDemoMode } from "tiltify-cache/demo/clock";
 import { DemoSource } from "tiltify-cache/demo/demoSource";
-import { getGraphPlan, getGraphPoint, syncAlarm } from "tiltify-cache/schedule";
+import { getGraphPlan, getGraphPoint, getRefreshMode, syncAlarm } from "tiltify-cache/schedule";
 
 /*
   Graph Data Durable Object
@@ -93,6 +93,11 @@ export class GraphData {
     async alarm(): Promise<void> {
         // The demo's timeline is generated, so stop the loop rather than record demo points over the real ones
         if (this.demo) {
+            return;
+        }
+
+        // An alarm left over from before REFRESH_MODE was turned off fires once, without recording a point
+        if (getRefreshMode(this.env) === 'off') {
             return;
         }
 

@@ -137,7 +137,7 @@ The graph records a point every `GRAPH_REFRESH_TIME` (10 minutes) from the event
 
 Without a timed refresh, the API serves whatever it last fetched, fetching once on the first request after a restart. Use [`POST /api/v1/refresh`](API.md#admin-endpoints) to refresh it, e.g. before the week-before phase or after 1 January.
 
-A cron every 5 minutes (`[triggers]` in [wrangler.toml](../workers/tiltify-cache/wrangler.toml), handled in [index.ts](../workers/tiltify-cache/src/index.ts)) checks both alarms against the schedule. It starts a missing alarm, brings forward one set later than planned, and deletes one that shouldn't exist. If a loop stops, it restarts within 5 minutes without waiting for a request. The first request to each Durable Object instance does the same check.
+A cron every 5 minutes (`[triggers]` in [wrangler.toml](../workers/tiltify-cache/wrangler.toml), handled in [index.ts](../workers/tiltify-cache/src/index.ts)) checks both alarms against the schedule. It starts a missing alarm, brings forward one set later than planned, and deletes one that shouldn't exist. It never deletes an alarm that is already due, because that alarm is about to fire or being retried. It may be the last one, such as the graph's point at the event's end. If a loop stops, it restarts within 5 minutes without waiting for a request. The first request to each Durable Object instance does the same check.
 
 The API, the graph and the cron all use the Durable Object instances named `tiltify-cache-2026` (`CACHE_NAME` in [functions/api/handler.ts](../functions/api/handler.ts) and `DURABLE_OBJECT_NAME` in [constants.ts](../workers/tiltify-cache/src/constants.ts), which must match).
 

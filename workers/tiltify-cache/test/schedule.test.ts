@@ -156,6 +156,19 @@ describe("getGraphPoint", () => {
     ])("at %s", (_, now, point) => {
         expect(getGraphPoint(env, now)).toBe(point);
     });
+
+    // 2 hours doesn't divide the event's 327 hours, so the last boundary before the end is an hour before it
+    it.each([
+        ["the last boundary before the end", END - SECOND, END - HOUR],
+        ["the end", END, END],
+        ["a late alarm after the end", END + 90 * MINUTE, END],
+        ["a step after the end", END + 2 * HOUR, null],
+    ])("with an interval that doesn't divide the event, at %s", (_, now, point) => {
+        const twoHours = createEnv({ GRAPH_REFRESH_TIME: 7200 });
+
+        expect(getGraphPlan(twoHours, END - HOUR)).toBe(END);
+        expect(getGraphPoint(twoHours, now)).toBe(point);
+    });
 });
 
 describe("syncAlarm", () => {
@@ -163,30 +176,38 @@ describe("syncAlarm", () => {
 
     it("starts a missing alarm", async () => {
         const storage = createStorage(null);
-        expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE)).toBe("started");
+        expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE, NOW)).toBe("started");
         expect(storage.alarm).toBe(NOW + MINUTE);
     });
 
     it("brings forward an alarm later than planned", async () => {
         const storage = createStorage(NOW + HOUR);
-        expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE)).toBe("moved");
+        expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE, NOW)).toBe("moved");
         expect(storage.alarm).toBe(NOW + MINUTE);
     });
 
     it("leaves an alarm at or before the planned time alone", async () => {
         for (const alarm of [NOW + MINUTE, NOW + 5 * SECOND, NOW - SECOND]) {
             const storage = createStorage(alarm);
-            expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE)).toBe("ok");
+            expect(await syncAlarm(storage as unknown as DurableObjectStorage, NOW + MINUTE, NOW)).toBe("ok");
             expect(storage.alarm).toBe(alarm);
         }
     });
 
     it("deletes an alarm when there should be none", async () => {
         const storage = createStorage(NOW + MINUTE);
-        expect(await syncAlarm(storage as unknown as DurableObjectStorage, null)).toBe("deleted");
+        expect(await syncAlarm(storage as unknown as DurableObjectStorage, null, NOW)).toBe("deleted");
         expect(storage.alarm).toBeNull();
 
-        expect(await syncAlarm(storage as unknown as DurableObjectStorage, null)).toBe("ok");
+        expect(await syncAlarm(storage as unknown as DurableObjectStorage, null, NOW)).toBe("ok");
+    });
+
+    it("never deletes an alarm that is already due, as it is about to fire or being retried", async () => {
+        for (const alarm of [NOW, NOW - SECOND, NOW - HOUR]) {
+            const storage = createStorage(alarm);
+            expect(await syncAlarm(storage as unknown as DurableObjectStorage, null, NOW)).toBe("ok");
+            expect(storage.alarm).toBe(alarm);
+        }
     });
 });
 
@@ -280,6 +301,52 @@ describe("GraphData", () => {
             { date: START, p: 0, d: 0 },
             { date: END, p: 1000, d: 1500 },
         ]);
+        expect(storage.alarm).toBeNull();
+    });
+
+    it("keeps the final alarm when the cron checks it just before it fires", async () => {
+        const { graphData, storage } = createGraphData();
+        storage.values.set(KEY, [{ date: START, p: 0, d: 0 }]);
+        storage.alarm = END;
+
+        vi.setSystemTime(END + 500);
+        const response = await graphData.fetch(new Request("http://127.0.0.1" + CHECK_ALARM_PATH, { method: "POST" }));
+        expect(await response.json()).toEqual({ check: "ok", alarm: new Date(END).toISOString() });
+        expect(storage.alarm).toBe(END);
+
+        storage.alarm = null;   // The runtime clears an alarm as it fires
+        raised = 1000;
+        await fireAt(graphData, END + 2 * SECOND);
+
+        expect(storage.values.get(KEY)).toEqual([
+            { date: START, p: 0, d: 0 },
+            { date: END, p: 1000, d: 1500 },
+        ]);
+        expect(storage.alarm).toBeNull();
+    });
+
+    it("records the final total at the end when the interval doesn't divide the event", async () => {
+        const { graphData, storage } = createGraphData(createEnv({ GRAPH_REFRESH_TIME: 7200 }));
+        storage.values.set(KEY, [{ date: START, p: 0, d: 0 }, { date: END - HOUR, p: 900, d: 1350 }]);
+
+        raised = 1000;
+        await fireAt(graphData, END + 3 * SECOND);
+
+        expect(storage.values.get(KEY)).toEqual([
+            { date: START, p: 0, d: 0 },
+            { date: END - HOUR, p: 900, d: 1350 },
+            { date: END, p: 1000, d: 1500 },
+        ]);
+    });
+
+    it("records nothing when an alarm fires after REFRESH_MODE was turned off", async () => {
+        const { graphData, storage } = createGraphData(createEnv({ REFRESH_MODE: "off" }));
+        storage.values.set(KEY, [{ date: START, p: 0, d: 0 }]);
+
+        raised = 100;
+        await fireAt(graphData, START + STEP);
+
+        expect(storage.values.get(KEY)).toEqual([{ date: START, p: 0, d: 0 }]);
         expect(storage.alarm).toBeNull();
     });
 

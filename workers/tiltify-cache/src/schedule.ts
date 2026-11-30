@@ -127,18 +127,25 @@ export function getGraphPoint(env: Env, now: number = Date.now()): number | null
         return null;
     }
 
-    return Math.min(start + Math.floor((now - start) / step) * step, end);
+    // The final alarm is at the end, which is only on a boundary when the step divides the event's length
+    if (now >= end) {
+        return end;
+    }
+
+    return start + Math.floor((now - start) / step) * step;
 }
 
 export type AlarmCheck = 'ok' | 'started' | 'moved' | 'deleted';
 
 // Make the stored alarm match the plan: start it if it is missing, bring it forward if it is later than planned,
 // and delete it if there should be none. An alarm at or before the planned time is left alone.
-export async function syncAlarm(storage: DurableObjectStorage, expected: number | null): Promise<AlarmCheck> {
+// An alarm that is already due is never deleted: it is about to fire or is being retried, and may be the last one
+// (e.g. the graph's point at the event's end). Its handler doesn't schedule another when there should be none.
+export async function syncAlarm(storage: DurableObjectStorage, expected: number | null, now: number = Date.now()): Promise<AlarmCheck> {
     const current = await storage.getAlarm();
 
     if (expected === null) {
-        if (current === null) {
+        if (current === null || current <= now) {
             return 'ok';
         }
         await storage.deleteAlarm();
