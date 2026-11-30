@@ -1,6 +1,6 @@
 // Writes the static KV data to the development environment's remote KV namespace in one bulk put.
-// Development tracks a past event (YEAR in [env.development.vars]), so it gets that year's causes from kv/development/,
-// and the history and previous graphs from kv/ without that year or later, so the event isn't counted twice.
+// Development tracks the event in YEAR of [env.development.vars], which can be a past event, so it gets that year's causes
+// from kv/development/, and the history and previous graphs from kv/ without that year or later, so the event isn't counted twice.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
