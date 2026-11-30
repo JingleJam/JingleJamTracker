@@ -115,12 +115,31 @@ After a restart the backups are served until the next refresh (at most 10 second
 
 ## Refresh schedule
 
+Refreshing starts and stops by itself, worked out from `YEAR` and the time ([schedule.ts](../workers/tiltify-cache/src/schedule.ts)). With `REFRESH_MODE` set to `auto`, the default, the data refreshes:
+
 | Period | Interval | Setting |
 |---|---|---|
+| From 7 days to 1 day before the event | Every minute | `NEAR_EVENT_REFRESH_TIME` |
 | From 1 day before the event to 1 day after it | Every 10 seconds | `LIVE_REFRESH_TIME` |
-| The rest of the year | Every 5 minutes | `IDLE_REFRESH_TIME` in [constants.ts](../workers/tiltify-cache/src/constants.ts) |
+| For 7 days after that | Every minute | `NEAR_EVENT_REFRESH_TIME` |
+| From then until 1 January | Every hour | `WIND_DOWN_REFRESH_TIME` |
+| The rest of the year | No timed refresh | |
 
-Refreshing only runs while `ENABLE_REFRESH` (and `ENABLE_GRAPH_REFRESH` for the graph) is on in [workers/tiltify-cache/wrangler.toml](../workers/tiltify-cache/wrangler.toml). They are switched on for the event. When refreshing is off, the API serves whatever it last fetched, fetching once on the first request after a restart.
+The settings other than `LIVE_REFRESH_TIME` are in [constants.ts](../workers/tiltify-cache/src/constants.ts). A phase change happens on time, because each alarm is set for the sooner of the next refresh and the next change. Before the first phase, the alarm is set for its start.
+
+The graph records a point every `GRAPH_REFRESH_TIME` (10 minutes) from the event's start to its end, including a point at the end. Each point is dated on its 10-minute boundary, so the spacing stays even when an alarm runs late. A point that already exists is skipped, a point isn't recorded if the event data is more than 10 minutes old, and missed points aren't filled in.
+
+| `REFRESH_MODE` | Data | Graph |
+|---|---|---|
+| `auto` | The schedule above | During the event |
+| `live` | Every 10 seconds, all year | During the event |
+| `off` | No timed refresh | Off |
+
+Without a timed refresh, the API serves whatever it last fetched, fetching once on the first request after a restart. Use [`POST /api/v1/refresh`](API.md#admin-endpoints) to refresh it, e.g. before the week-before phase or after 1 January.
+
+A cron every 5 minutes (`[triggers]` in [wrangler.toml](../workers/tiltify-cache/wrangler.toml), handled in [index.ts](../workers/tiltify-cache/src/index.ts)) checks both alarms against the schedule. It starts a missing alarm, brings forward one set later than planned, and deletes one that shouldn't exist. If a loop stops, it restarts within 5 minutes without waiting for a request. The first request to each Durable Object instance does the same check.
+
+The API, the graph and the cron all use the Durable Object instances named `tiltify-cache-2026` (`CACHE_NAME` in [functions/api/handler.ts](../functions/api/handler.ts) and `DURABLE_OBJECT_NAME` in [constants.ts](../workers/tiltify-cache/src/constants.ts), which must match).
 
 ## Where each piece of data lives
 
@@ -181,9 +200,8 @@ Worker variables are set in [workers/tiltify-cache/wrangler.toml](../workers/til
 | `COLLECTIONS_AVAILABLE` | Fallback collections total if Tiltify's rewards can't be read |
 | `DONATION_DIFFERENCE` | Donation count adjustment (currently unused) |
 | `LIVE_REFRESH_TIME` | Seconds between refreshes during the event (`10`) |
-| `ENABLE_REFRESH` | Turns the Tiltify refresh loop on |
 | `GRAPH_REFRESH_TIME` | Seconds between graph points (`600`) |
-| `ENABLE_GRAPH_REFRESH` | Turns the graph loop on |
+| `REFRESH_MODE` | `auto` (the default) refreshes on the [schedule](#refresh-schedule) around the event, `live` always refreshes every `LIVE_REFRESH_TIME`, and `off` stops timed refreshing and the graph |
 | `DEMO_MODE` | Empty to use Tiltify, or `starting`, `running` or `ending` to serve [generated demo data](LOCAL-DEVELOPMENT.md#demo-mode). Leave it empty when deploying. |
 | `ADMIN_TOKEN` | *Secret.* Token for the [admin endpoints](API.md#admin-endpoints) |
 
@@ -192,7 +210,8 @@ Worker variables are set in [workers/tiltify-cache/wrangler.toml](../workers/til
 1. Update `YEAR`, `FUNDRAISER_PUBLIC_ID`, `ALL_CHARITIES_REGION_ID` and `DOLLAR_OFFSET` for both environments in the Worker's `wrangler.toml`. The "All The Charities" region is new every year, like the charity regions.
 2. Update [kv/causes.json](../kv/causes.json) with the new causes (Tiltify region IDs, logos, colours, descriptions). Put the logos in `website/assets/jingle-jam-{year}/causes/` (the bare logo) and `causes/bordered/` (the square one), and set `logo` and `borderedLogo` to their root-relative paths, e.g. `/assets/jingle-jam-2026/causes/war-child.webp`. The API serves them as absolute URLs on whichever site it was called on, so there's no domain to change between environments.
 3. Add last year's final totals to [kv/summary.json](../kv/summary.json), and last year's graph to [kv/trends-previous.json](../kv/trends-previous.json).
-4. Turn on `ENABLE_REFRESH` and `ENABLE_GRAPH_REFRESH` before the event starts.
+
+Refreshing and the graph start by themselves from `YEAR` (see [Refresh schedule](#refresh-schedule)), as long as `REFRESH_MODE` is `auto`.
 
 ## Repository layout
 

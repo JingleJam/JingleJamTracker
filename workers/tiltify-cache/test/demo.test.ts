@@ -34,9 +34,8 @@ function createEnv(mode: string): Env {
         ALL_CHARITIES_REGION_ID: "all",
         YOGSCAST_USERNAME: "yogscast",
         LIVE_REFRESH_TIME: 10,
-        ENABLE_REFRESH: false,
+        REFRESH_MODE: "off",
         GRAPH_REFRESH_TIME: 600,
-        ENABLE_GRAPH_REFRESH: false,
         DEMO_MODE: mode,
         ADMIN_TOKEN: undefined,
         JINGLE_JAM_DATA: {
@@ -44,6 +43,7 @@ function createEnv(mode: string): Env {
             put: async (key: string, value: string) => { kvPuts.push(key); kv[key] = value; },
         } as unknown as KVNamespace,
         TILTIFY_DATA: {} as DurableObjectNamespace,
+        GRAPH_DATA: {} as DurableObjectNamespace,
     };
 }
 

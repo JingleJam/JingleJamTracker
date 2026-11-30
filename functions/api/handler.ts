@@ -1,7 +1,9 @@
 import { CacheResponse } from "../types/CacheResponse";
 import { Context, Env } from "../types/env";
 
-const CACHE_NAME = 'tiltify-cache-2025';
+// Name of the Durable Object instances the API uses. Must match DURABLE_OBJECT_NAME in workers/tiltify-cache/src/constants.ts,
+// which the Worker's graph and cron use to reach the same instances.
+const CACHE_NAME = 'tiltify-cache-2026';
 
 export const PUBLIC_METHODS = ['GET', 'OPTIONS'];           // Methods allowed on the public endpoints
 export const ADMIN_METHODS = ['GET', 'POST', 'OPTIONS'];    // Methods allowed on the endpoints that also have an admin POST

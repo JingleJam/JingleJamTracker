@@ -8,11 +8,11 @@ export interface Env {
     ALL_CHARITIES_REGION_ID: string;
     YOGSCAST_USERNAME: string;
     LIVE_REFRESH_TIME: number;
-    ENABLE_REFRESH: boolean;
     GRAPH_REFRESH_TIME: number;
-    ENABLE_GRAPH_REFRESH: boolean;
+    REFRESH_MODE?: string;  // "auto" (or empty) to refresh on the schedule around the event, "live" to always refresh live, or "off" (see tiltify-cache/schedule)
     DEMO_MODE?: string;     // Empty to use Tiltify, or "starting", "running" or "ending" to serve generated demo data (see tiltify-cache/demo)
     ADMIN_TOKEN: string | undefined;
     JINGLE_JAM_DATA: KVNamespace;
     TILTIFY_DATA: DurableObjectNamespace;
+    GRAPH_DATA: DurableObjectNamespace;
 }

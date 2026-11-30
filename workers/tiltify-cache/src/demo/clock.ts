@@ -1,4 +1,5 @@
 import { Env } from "tiltify-cache/types/env";
+import { getEventWindow } from "tiltify-cache/utils";
 
 export const DEMO_MODES = ['starting', 'running', 'ending'] as const;
 export type DemoMode = typeof DEMO_MODES[number];
@@ -32,7 +33,8 @@ export function getDemoMode(env: Env): DemoMode | null {
 
 // The real event's length (1 Dec 17:00 to 15 Dec 08:00 UTC), so the demo's dates and graph look like the real event's
 export function getEventLength(year: number): number {
-    return Date.UTC(year, 11, 15, 8, 0, 0) - Date.UTC(year, 11, 1, 17, 0, 0);
+    const { start, end } = getEventWindow(year);
+    return end - start;
 }
 
 /**

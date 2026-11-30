@@ -36,7 +36,7 @@ function generateSlug(input: string | null): string | null {
 }
 
 /**
- * Gets the Durable Object storage key (and TiltifyData instance name) for a given event year.
+ * Gets the Durable Object storage key for a given event year.
  *
  * @param year - The Jingle Jam event year
  * @returns The cache key, e.g. "tiltify-data-2026"
@@ -45,12 +45,27 @@ function getCacheKey(year: number): string {
   return `tiltify-data-${year}`;
 }
 
+/**
+ * Gets the event's start and end for a given year: 1 December 17:00 to 15 December 08:00 UTC.
+ *
+ * @param year - The Jingle Jam event year
+ * @returns The start and end, in ms since the epoch
+ */
+function getEventWindow(year: number): { start: number; end: number } {
+  const y = Number(year);
+  return {
+    start: Date.UTC(y, 11, 1, 17, 0, 0),
+    end: Date.UTC(y, 11, 15, 8, 0, 0),
+  };
+}
+
 export {
   roundAmount,
   sortByKey,
   getRandomFloat,
   generateSlug,
-  getCacheKey
+  getCacheKey,
+  getEventWindow
 };
 
 export { Router, jsonResponse, errorResponse } from './utils/router';

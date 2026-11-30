@@ -11,6 +11,10 @@ kv_namespaces = [
 [observability]
 enabled = true
 
+# Checks every 5 minutes that the refresh and graph alarms are running (see src/index.ts)
+[triggers]
+crons = ["*/5 * * * *"]
+
 [durable_objects]
 bindings = [
   { name = "TILTIFY_DATA", class_name = "TiltifyData"},
@@ -35,9 +39,8 @@ FUNDRAISER_PUBLIC_ID = "bc549958-e87b-41b6-b145-02c63d59e98b"
 ALL_CHARITIES_REGION_ID = "18749320-68eb-4c62-b800-90593bf4a16a"
 YOGSCAST_USERNAME = "yogscast"
 LIVE_REFRESH_TIME = 10
-ENABLE_REFRESH = false
 GRAPH_REFRESH_TIME = 600
-ENABLE_GRAPH_REFRESH = false
+REFRESH_MODE = "auto"   # "auto" refreshes on the schedule around the event, "live" always refreshes live, "off" stops timed refreshing (see src/schedule.ts)
 DEMO_MODE = ""   # "starting", "running" or "ending" serves generated demo data instead of Tiltify's (see docs/LOCAL-DEVELOPMENT.md)
 
 
@@ -45,6 +48,9 @@ DEMO_MODE = ""   # "starting", "running" or "ending" serves generated demo data 
 kv_namespaces = [
   { binding = "JINGLE_JAM_DATA", id = "c9634f49deeb4618b3c3f1980f777f7a", preview_id = "6a08d74af525475baefa19a93f0ba136" },
 ]
+
+[env.development.triggers]
+crons = ["*/5 * * * *"]
 
 [env.development.durable_objects]
 bindings = [
@@ -62,7 +68,6 @@ FUNDRAISER_PUBLIC_ID = "8bd643d3-07ae-4aab-bc2e-5179064bfebf"
 ALL_CHARITIES_REGION_ID = "0f5718f6-bf64-4001-b0ba-30195f81de02"
 YOGSCAST_USERNAME = "yogscast"
 LIVE_REFRESH_TIME = 10
-ENABLE_REFRESH = false
 GRAPH_REFRESH_TIME = 600
-ENABLE_GRAPH_REFRESH = false
+REFRESH_MODE = "auto"   # "auto" refreshes on the schedule around the event, "live" always refreshes live, "off" stops timed refreshing (see src/schedule.ts)
 DEMO_MODE = ""   # "starting", "running" or "ending" serves generated demo data instead of Tiltify's (see docs/LOCAL-DEVELOPMENT.md)
