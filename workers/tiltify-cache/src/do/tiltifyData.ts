@@ -8,10 +8,10 @@ import {
     LEGACY_SUMMARY_API_PATH,
     LEGACY_CAMPAIGNS_API_PATH,
     REFRESH_API_PATH,
-    SNAPSHOT_INTERVAL_MS,
-    IDLE_REFRESH_TIME,
-    EVENT_WINDOW_PADDING_MS
+    CHECK_ALARM_PATH,
+    SNAPSHOT_INTERVAL_MS
 } from "tiltify-cache/constants";
+import { getRefreshPlan, syncAlarm } from "tiltify-cache/schedule";
 import { ApiResponse } from "tiltify-cache/types/ApiResponse";
 import { errorResponse, getCacheKey, jsonResponse, Router } from "tiltify-cache/utils";
 import { searchCampaigns } from "tiltify-cache/utils/search";
@@ -45,6 +45,8 @@ const LEGACY_CAMPAIGN_DEFAULT_LIMIT = 100; // Default page size of the 2025 camp
   Tiltify Data Durable Object
 
   The live data is held in memory and refreshed by an alarm, so API requests never touch storage.
+  How often the alarm runs depends on the time of year and REFRESH_MODE (tiltify-cache/schedule). The first request
+  and a cron every few minutes (CHECK_ALARM_PATH) check that it is set as planned.
   Snapshots are persisted at most every SNAPSHOT_INTERVAL_MS:
     - The main response (top campaigns) goes to Durable Object storage, so its fetch date stays current after a cold start
     - The full campaign list goes to a single KV value, only when it has changed
@@ -260,6 +262,13 @@ export class TiltifyData {
             }
         );
 
+        // POST route (internal, called by the cron): Check the refresh alarm is set as planned, and fix it if not
+        router.post(CHECK_ALARM_PATH, async () => {
+            const check = await this.checkAlarm();
+            const alarm = await this.storage.getAlarm();
+            return jsonResponse({ check, alarm: alarm === null ? null : new Date(alarm).toISOString() });
+        });
+
         // GET route: The 2025 summary response, kept until the 2027 event
         router.get(LEGACY_SUMMARY_API_PATH, async (request, url) => {
             console.log('Called ' + url.pathname);
@@ -342,36 +351,35 @@ export class TiltifyData {
         console.log(`Finished refreshing Tiltify data... (${new Date().getTime() - startTime.getTime()}ms)`);
     }
 
-    // Start the alarm if it is currently not started (checked once per instance)
+    // Check the alarm is set as planned on the first request (once per instance)
     private async ensureAlarm(): Promise<void> {
         if (this.alarmChecked) {
             return;
         }
         this.alarmChecked = true;
 
-        const currentAlarm = await this.storage.getAlarm();
-        if (currentAlarm == null) {
-            this.scheduleNextAlarm();
+        try {
+            await this.checkAlarm();
+        } catch (e) {
+            console.error('Failed to check the refresh alarm', e);
         }
     }
 
-    // Refresh every LIVE_REFRESH_TIME seconds during the event window, and every IDLE_REFRESH_TIME seconds outside it
+    // Start, bring forward or delete the alarm so it matches the refresh schedule
+    private async checkAlarm(): Promise<string> {
+        const check = await syncAlarm(this.storage, getRefreshPlan(this.env).nextAlarm);
+        if (check !== 'ok') {
+            console.log(`Refresh alarm ${check}`);
+        }
+        return check;
+    }
+
+    // Set the alarm for the next refresh on the schedule, or none when there is no timed refresh
     private scheduleNextAlarm(): void {
-        if (!this.env.ENABLE_REFRESH && !this.source.demo) {
-            return;
+        const { nextAlarm } = getRefreshPlan(this.env);
+        if (nextAlarm !== null) {
+            this.storage.setAlarm(nextAlarm);
         }
-
-        let refreshTime = this.env.LIVE_REFRESH_TIME;
-        if (this.summary) {
-            const now = Date.now();
-            const start = new Date(this.summary.event.start).getTime() - EVENT_WINDOW_PADDING_MS;
-            const end = new Date(this.summary.event.end).getTime() + EVENT_WINDOW_PADDING_MS;
-            if (now < start || now > end) {
-                refreshTime = IDLE_REFRESH_TIME;
-            }
-        }
-
-        this.storage.setAlarm(Date.now() + (refreshTime * 1000));
     }
 
     // Fetch the latest data into memory, sharing a single in-flight fetch between concurrent callers.

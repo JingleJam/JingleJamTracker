@@ -1,4 +1,4 @@
-import { generateSlug, roundAmount, sortByKey } from "tiltify-cache/utils";
+import { generateSlug, getEventWindow, roundAmount, sortByKey } from "tiltify-cache/utils";
 import { getFact, getCampaigns, getUserBySlug } from "tiltify-cache/dependencies/tiltify";
 import { get as getYogscastAPI } from "tiltify-cache/dependencies/yogscast";
 import { ApiResponse } from "tiltify-cache/types/ApiResponse";
@@ -363,12 +363,14 @@ export async function getDefaultResponse(env: Env, date = new Date(), causes: Ca
     live: 0,
   })) || [];
 
+  const eventWindow = getEventWindow(env.YEAR);
+
   return {
     date: date,
     event: {
       year: env.YEAR,
-      start: new Date(Date.UTC(env.YEAR, 11, 1, 17, 0, 0)),
-      end: new Date(Date.UTC(env.YEAR, 11, 15, 8, 0, 0)),   //December 15 (ending 08:00 AM GMT)
+      start: new Date(eventWindow.start),
+      end: new Date(eventWindow.end),
     },
     raised: 0,
     dollarConversionRate: env.CONVERSION_RATE,
