@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLatestData } from "tiltify-cache/api";
+import { getEventResponse } from "tiltify-cache/responses";
 import { Env } from "tiltify-cache/types/env";
 import { TiltifyMultiSearchCampaign } from "tiltify-cache/types/tiltify/TiltifyMultiSearchCampaign";
 
@@ -387,6 +388,24 @@ describe("getLatestData", () => {
 
             expect(data.raised).toBe(eventTotal);
             expect(causeSum).toBeCloseTo(eventTotal, 2);
+        });
+
+        it("doesn't drift above the event total when many campaigns are split across every cause", async () => {
+            // £35 / 8 causes = £4.375, which used to be rounded up to £4.38 per campaign: 4p too much each time
+            for (let i = 0; i < 30; i++) fundraisers.push(fundraiser({ region_public_id: ALL_CHARITIES_REGION_ID, total_amount_raised: 35 }));
+            fundraisers.push(fundraiser({ region_public_id: "cause-1", total_amount_raised: 120.5 }));
+            // Fundraisers plus 100 donated directly to the event
+            eventTotal = totalOf(fundraisers) + 100;
+
+            const event = getEventResponse(await getLatestData(createEnv()), "https://example.com");
+            const causeSum = event.causes.reduce((sum, cause) => sum + cause.raised, 0);
+            const causeSharedSum = event.causes.reduce((sum, cause) => sum + cause.raisedBreakdown.shared, 0);
+            const causeDirectSum = event.causes.reduce((sum, cause) => sum + cause.raisedBreakdown.direct, 0);
+
+            // Each cause is rounded to the penny once, so the 8 can differ from the event by at most 4p
+            expect(Math.abs(causeSum - event.raised)).toBeLessThanOrEqual(0.04 + 1e-9);
+            expect(Math.abs(causeSharedSum - event.raisedBreakdown.shared)).toBeLessThanOrEqual(0.04 + 1e-9);
+            expect(causeDirectSum).toBeCloseTo(event.raisedBreakdown.direct, 2);
         });
 
         it("records the part of each cause's total given to it directly", async () => {
