@@ -10,6 +10,8 @@ import { Campaign } from "tiltify-cache/types/Campaign";
 import { TiltifyMultiSearchCampaign, TiltifyMultiSearchResult } from "tiltify-cache/types/tiltify/TiltifyMultiSearchCampaign";
 import { TiltifyTemplateFact } from "./types/tiltify/TiltifyTemplateFact";
 import { TiltifyUser } from "./types/tiltify/TiltifyUser";
+import { OPTIONAL_LOOKUP_TIMEOUT_MS, TILTIFY_ATTEMPTS } from "tiltify-cache/constants";
+import { withRetries } from "tiltify-cache/utils/fetch";
 
 const maxSim = 6; // Maximum number of simultaneous fetches
 const maxDescriptionLength = 1024;
@@ -36,10 +38,11 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
   try {
     // Perform all Tiltify and Yogscast lookups in parallel. The Yogscast lookups only add the donation count and the
     // conversion rate, which have fallbacks, so if one fails the refresh carries on without it.
+    // Each request has a time limit, and the event's totals are retried once, so one slow request can't hold up the refresh.
     const results = await Promise.all([
-      getFact(env.FUNDRAISER_PUBLIC_ID),                                            // Gets Yearly Event Level Data
+      withRetries('Tiltify event lookup', TILTIFY_ATTEMPTS, () => getFact(env.FUNDRAISER_PUBLIC_ID)),   // Gets Yearly Event Level Data
       getYogscastAPI().catch(e => optionalLookupFailed('Yogscast API', e)),         // Gets Yogscast API Data
-      getUserBySlug(env.YOGSCAST_USERNAME).catch(e => optionalLookupFailed('Yogscast user', e))   // Gets Yogscast User Data
+      getUserBySlug(env.YOGSCAST_USERNAME, OPTIONAL_LOOKUP_TIMEOUT_MS).catch(e => optionalLookupFailed('Yogscast user', e))   // Gets Yogscast User Data
     ]);
 
     const eventData: TiltifyTemplateFact | null = results[0] as TiltifyTemplateFact | null;
@@ -301,7 +304,8 @@ function getTeamEvent(teamEvent: TiltifyMultiSearchCampaign | undefined): Campai
   };
 }
 
-// Get every campaign matching one group filter, fetching pages in parallel (chunks of 6 requests with 100 campaigns each)
+// Get every campaign matching one group filter, fetching pages in parallel (chunks of 6 requests with 100 campaigns each).
+// A page that fails or times out is retried, so one hung search request doesn't fail the whole refresh.
 async function getCampaignGroup(env: Env, filter: string): Promise<TiltifyMultiSearchCampaign[]> {
   let campaigns: TiltifyMultiSearchCampaign[] = [];
   let offset = 0;
@@ -309,7 +313,10 @@ async function getCampaignGroup(env: Env, filter: string): Promise<TiltifyMultiS
   let totalHits = 0;
 
   while (offset <= maxCampaigns && !end) {
-    const requests = Array.from({ length: maxSim }, (_, i) => getCampaigns(env.FUNDRAISER_PUBLIC_ID, filter, offset + i));
+    const requests = Array.from({ length: maxSim }, (_, i) => {
+      const page = offset + i;
+      return withRetries(`Campaign search page ${page}`, TILTIFY_ATTEMPTS, () => getCampaigns(env.FUNDRAISER_PUBLIC_ID, filter, page));
+    });
     const responses: TiltifyMultiSearchResult[] = await Promise.all(requests);
     offset += maxSim;
 
