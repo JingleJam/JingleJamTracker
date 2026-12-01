@@ -70,19 +70,32 @@ Donations are made either to Campaigns or Team Events. Each has its own page, go
 
 A **Supporting Campaign** is a campaign that sits under a team event. A user starts it to raise money for the team event instead of on its own. It still has its own page and total, but that money is also counted in the team event's total. A team event's total is therefore the money donated directly to the team event plus the money raised by all of its supporting campaigns.
 
+A campaign owned by a team (not a team event) can have supporting campaigns too. In the search, a campaign supporting a team event has `team_event_public_id` set to the team event's id, and a campaign supporting a normal campaign has `campaign_fact_public_id` set to that campaign's id. Either way the parent's total includes its supporting campaigns. In 2025 eight campaigns had supporting campaigns, holding £8,983.95 between them, and in 2026 "POG.net and First Class Friends" has nine across five charities.
+
 ### Choosing a charity
 
-Campaigns, team events and supporting campaigns each pick their own charity. A supporting campaign does **not** have to use its team event's charity. It can pick a different single charity, All The Charities, or whatever the team event picked.
+Campaigns, team events and supporting campaigns each pick their own charity. A supporting campaign does **not** have to use its team event's (or parent campaign's) charity. It can pick a different single charity, All The Charities, or whatever the team event picked.
 
-So the money in a team event can be going to several different charities at once: the team event's own charity for donations made directly to it, and each supporting campaign's charity for the money that campaign raised.
+So the money in a team event, or in a campaign with supporting campaigns, can be going to several different charities at once: the parent's own charity for donations made directly to it, and each supporting campaign's charity for the money that campaign raised.
+
+### A fundraiser's own amount and its total
+
+Every fundraiser in the search has two amounts:
+
+- `amount_raised`: its own donations only.
+- `total_amount_raised`: its own donations plus its supporting campaigns'. For a fundraiser without supporting campaigns it's the same as `amount_raised`.
+
+Tiltify's pages show `total_amount_raised`, and so do the tracker's campaign lists and campaign pages. The cause totals use `amount_raised`, so each pound is counted once.
+
+GraphQL (`get_default_template_fact`) also has `amountRaised` and `totalAmountRaised` for each fundraiser, but for a campaign with supporting campaigns the two appear swapped compared with the search (seen live in 2026: Kip & Ivy's GraphQL `amountRaised` was the search's `total_amount_raised`, and the other way round). Team events match the search. Don't use per-fundraiser GraphQL amounts for the cause totals; use the search.
 
 ### How the tracker counts them
 
 Each amount is counted once, towards the charity that was picked for it:
 
-- **Campaigns and supporting campaigns** count their whole total towards the charity they picked.
-- **Team events** count only the money donated directly to them, towards the team event's charity. Their full total also includes their supporting campaigns, which are already counted on their own.
-- **Donations made directly to the fundraising event** don't belong to any fundraiser. They make up the gap between the event total and the sum of all fundraisers, and the tracker splits that gap evenly across every charity. See [Donations to the Fundraising Event](#donations-to-the-fundraising-event).
+- **Every fundraiser** (campaign, supporting campaign, team event or auction house) counts only its own donations (`amount_raised`) towards the charity it picked. A team event's or a campaign's full total also includes its supporting campaigns, which are already counted on their own.
+- **Donations made directly to the fundraising event** don't belong to any fundraiser. Tiltify records them as the event's own `amountRaised`, and the tracker splits them evenly across every charity. See [Donations to the Fundraising Event](#donations-to-the-fundraising-event).
+- **Money the search hasn't caught up with yet** (the event total, minus every fundraiser's own donations, minus the event's own donations) is also split evenly across every charity, because which charity it belongs to isn't known yet.
 
 ## Donations to the Fundraising Event
 
@@ -90,7 +103,11 @@ Evet though I stated above that donations come in either through Campaigns or Te
 
 The public can't donate to the event directly, because Tiltify has no donation page for it. These donations are added by the Jingle Jam's managers instead, usually as adjustments to the total or to record donations made outside of Tiltify.
 
-A donation added to the event has no fundraiser and no charity attached, so it only shows up as part of the event's total. The tracker works out how much of this money there is by subtracting the sum of every fundraiser from the event total. It treats that amount the same as All The Charities and splits it evenly across every charity.
+A donation added to the event has no fundraiser and no charity attached. Tiltify records it in the event's own `amountRaised` (from `get_default_template_fact` on the event), while the event's `totalAmountRaised` is everything: the event's own donations plus every fundraiser's own donations. The tracker treats the event's `amountRaised` the same as All The Charities and splits it evenly across every charity. In 2025 it was £41,492.00; on the first evening of 2026 it was £0.
+
+The event total minus every fundraiser's own donations minus the event's `amountRaised` should be £0, but Tiltify's search is behind the event total: usually by seconds, but some fundraisers' search entries stay behind for hours (in 2026 about 20 to 25 at a time, £1,600 to £1,900 in all). That money is also split evenly across every charity until the search catches up and it moves to its own charity. If the search is ahead of the event total for a moment, that money is already counted towards its charities, so nothing is taken back from the even split. The tracker smooths the split money between refreshes so a cause doesn't dip when the search catches up (see [How amounts are calculated](ARCHITECTURE.md#how-amounts-are-calculated)).
+
+Before 2026's fix, the tracker worked this out as the event total minus every fundraiser's whole total. Supporting campaigns of normal campaigns were counted twice (once on their own and once in their parent's total, towards the parent's charity), and the event's own donations were only seen through what was left over.
 
 ### Assigning them to a charity
 

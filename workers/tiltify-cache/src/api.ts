@@ -17,8 +17,8 @@ import { withRetries } from "tiltify-cache/utils/fetch";
 const maxSim = 6; // Maximum number of simultaneous fetches
 const maxDescriptionLength = 1024;
 const maxCampaigns = (20 * 900) - 2; // Maximum number of campaigns that can be fetched
-const EVENT_DIRECT_REFRESHES = 4; // Donations made directly to the event use the lowest of this many refreshes (the search is usually 10-20 seconds behind)
-const SHARED_LOWER_REFRESHES = 9; // The money shared by every cause only goes down once it has been lower for this many refreshes in a row (90 seconds). More than EVENT_DIRECT_REFRESHES, so a timing difference is never taken as a drop
+const UNATTRIBUTED_REFRESHES = 4; // The money not in any fundraiser (direct donations to the event and the search lag) uses the lowest of this many refreshes (the search is usually 10-20 seconds behind)
+const SHARED_LOWER_REFRESHES = 9; // The money shared by every cause only goes down once it has been lower for this many refreshes in a row (90 seconds). More than UNATTRIBUTED_REFRESHES, so a timing difference is never taken as a drop
 
 // Old Team Data
 // End of 2020 yogscast dollar amount = 2827226.00
@@ -129,9 +129,10 @@ async function getSummaryData(env: Env, sharedHold: SharedHold | null = null): P
         const campaignRegionId = campaign.region_public_id || null;
         const isAllCauseCampaign = !campaignRegionId || campaignRegionId === env.ALL_CHARITIES_REGION_ID || !causeIds.includes(campaignRegionId);
 
-        // Determine the cause amount. A team event's total includes its supporting campaigns, which are
-        // counted separately towards their own region, so only count the team event's direct donations.
-        let raisedAmount = (campaign.type === 'team_event' ? campaign.amount_raised : campaign.total_amount_raised) || 0;
+        // Count only the fundraiser's own donations. The total of a team event, or of a campaign that has supporting
+        // campaigns, includes its supporting campaigns, which are counted separately towards their own region.
+        // For every other fundraiser amount_raised is the same as total_amount_raised.
+        let raisedAmount = campaign.amount_raised || 0;
         campaignAmountPounds += raisedAmount;
         if (isAllCauseCampaign) {
           sharedCampaignPounds += raisedAmount;
@@ -157,10 +158,17 @@ async function getSummaryData(env: Env, sharedHold: SharedHold | null = null): P
         }
       }
 
-      // Share the rest of the event's total between every cause: this is mainly donations made directly to the fundraising event.
+      // Share the money in the event total that isn't in any fundraiser between every cause:
+      //   - donations made directly to the fundraising event (Tiltify's own amount for the event, without its fundraisers)
+      //   - money the search hasn't caught up with yet (the search lag). The event total is always up to date, but some
+      //     fundraisers' search entries are seconds, and sometimes hours, behind, so the cause it belongs to isn't known yet.
+      // When the search is ahead of the event total the lag is negative. That money is already counted towards the causes
+      // it was given to, so it isn't taken back from the shared money; the event total catches up within a refresh or two.
       // The event total and the campaign search update at different times, so the shared money is smoothed (see holdSharedMoney).
-      const eventDirect = Math.max(apiResponse.raised - campaignAmountPounds, 0);
-      const sharedHold = holdSharedMoney(sharedCampaignPounds, eventDirect, apiResponse.sharedHold, env);
+      const eventDirect = parseFloat(eventData?.amountRaised?.value || "0") || 0;
+      const searchLag = apiResponse.raised - campaignAmountPounds - eventDirect;
+      const unattributed = eventDirect + Math.max(searchLag, 0);
+      const sharedHold = holdSharedMoney(sharedCampaignPounds, unattributed, apiResponse.sharedHold, env);
       apiResponse.sharedHold = sharedHold;
 
       const causeAmount = (sharedHold.pool - sharedCampaignPounds) / apiResponse.causes.length;
@@ -277,17 +285,17 @@ async function getSummaryData(env: Env, sharedHold: SharedHold | null = null): P
   return apiResponse;
 }
 
-// The money shared by every cause: campaigns split across every cause, plus donations made directly to the event
-// (the event total minus every campaign). Tiltify's campaign search only updates every ~20 seconds but the event total
-// updates every refresh, so the event total minus the campaigns swings by hundreds of pounds between refreshes:
+// The money shared by every cause: campaigns split across every cause, plus the money in the event total that isn't in any
+// fundraiser (donations made directly to the event, and the search lag). Tiltify's campaign search only updates every
+// ~20 seconds but the event total updates every refresh, so the search lag swings by hundreds of pounds between refreshes:
 // up while the search is behind (money given to one cause counted as shared for a moment), and down when it catches up.
 // Shared out as it is, every cause would go down by its share of that swing.
-//   - The direct donations used are the lowest of the last few refreshes, so money the search hasn't caught up with isn't shared out
+//   - The amount used is the lowest of the last few refreshes, so money the search is about to give to a cause isn't shared out
 //   - The shared money never goes down, unless it has been lower for several refreshes in a row (a refund or a correction)
-function holdSharedMoney(sharedCampaigns: number, eventDirect: number, previous: SharedHold | undefined, env: Env): SharedHold {
-  const recentEventDirect = [...(previous?.recentEventDirect || []), eventDirect].slice(-EVENT_DIRECT_REFRESHES);
-  const pool = sharedCampaigns + Math.min(...recentEventDirect);
-  const hold = { year: env.YEAR, fundraiserId: env.FUNDRAISER_PUBLIC_ID, recentEventDirect, pool, lowerRefreshes: 0 };
+function holdSharedMoney(sharedCampaigns: number, unattributed: number, previous: SharedHold | undefined, env: Env): SharedHold {
+  const recentUnattributed = [...(previous?.recentUnattributed || []), unattributed].slice(-UNATTRIBUTED_REFRESHES);
+  const pool = sharedCampaigns + Math.min(...recentUnattributed);
+  const hold = { year: env.YEAR, fundraiserId: env.FUNDRAISER_PUBLIC_ID, recentUnattributed, pool, lowerRefreshes: 0 };
 
   if (!previous || pool >= previous.pool) {
     return hold;
