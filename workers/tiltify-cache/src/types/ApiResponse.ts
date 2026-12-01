@@ -1,6 +1,7 @@
 import { Campaign } from "./Campaign";
 import { Cause } from "./Cause";
 import { DonationHistory } from "./DonationHistory";
+import { SharedHold } from "./SharedHold";
 
 export interface ApiResponse {
     date: Date;
@@ -23,4 +24,5 @@ export interface ApiResponse {
         live: number;
         list: Campaign[];
     };
+    sharedHold?: SharedHold;    // Internal, never in a response
 }
