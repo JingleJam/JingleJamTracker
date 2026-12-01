@@ -149,26 +149,40 @@ describe("getLatestData against Tiltify (Jingle Jam 2025)", () => {
             const supportingTotal = supporting.reduce((sum, campaign) => sum + campaign.total_amount_raised, 0);
             expect(Math.abs((teamTotals - teamDirect) - supportingTotal)).toBeLessThan(50);
 
-            // Counting team events' direct donations plus every campaign stays within the event total
-            const counted = fundraisers.reduce((sum, fundraiser) =>
-                sum + (fundraiser.type === "team_event" ? fundraiser.amount_raised : fundraiser.total_amount_raised), 0);
-            expect(counted).toBeLessThan(data.raised);
+            // A normal campaign can have supporting campaigns too (campaign_fact_public_id), and its total includes them
+            const campaigns = fundraisers.filter(fundraiser => fundraiser.type !== "team_event");
+            const parentSupporting = campaigns.reduce((sum, campaign) => sum + campaign.total_amount_raised - campaign.amount_raised, 0);
+            const campaignSupporting = fundraisers
+                .filter(fundraiser => fundraiser.campaign_fact_public_id && campaigns.some(campaign => campaign.id === fundraiser.campaign_fact_public_id))
+                .reduce((sum, fundraiser) => sum + fundraiser.total_amount_raised, 0);
+            // One campaign's (Fuff X Jingle Jam) total is £228.34 more than its own donations with no supporting campaign in the search
+            expect(parentSupporting).toBeGreaterThan(8000);
+            expect(Math.abs(parentSupporting - campaignSupporting)).toBeLessThan(300);
+
+            // Every fundraiser's own donations plus the event's own donations make up the event total, apart from a few
+            // hundred pounds of search entries that never caught up
+            const event = await getFact(EVENT_2025);
+            const counted = fundraisers.reduce((sum, fundraiser) => sum + fundraiser.amount_raised, 0);
+            const eventDirect = parseFloat(event?.amountRaised.value || "0");
+            expect(eventDirect).toBe(41492);
+            expect(Math.abs(data.raised - counted - eventDirect)).toBeLessThan(1000);
         });
 
         it("matches the 2025 cause totals", () => {
-            // The tracker's output for 2025 at the time these tests were written, including the manual overrides in
-            // causes-2025.json. A change here means the calculation changed, so check it was intended.
+            // The tracker's output for 2025, including the manual overrides in causes-2025.json. A change here means the
+            // calculation changed, so check it was intended. Since supporting campaigns of normal campaigns are counted once
+            // (JJ-003), War Child no longer counts £8,983.95 twice. The same figures as the "Jingle Jam 2025 replay" unit test.
             const raised = Object.fromEntries(data.causes.map(cause => [cause.name, cause.raised]));
 
             expect(raised).toEqual({
-                "Autistica": 326079.18,
-                "Become": 369088.81,
-                "CALM": 503737.61,
-                "The Grand Appeal": 467347.97,
-                "Make-A-Wish": 467910.86,
-                "The Trevor Project": 498315.97,
-                "War Child": 476372.65,
-                "WWF": 392511.3,
+                "Autistica": 327015.49,
+                "Become": 370165.12,
+                "CALM": 504600.92,
+                "The Grand Appeal": 468424.28,
+                "Make-A-Wish": 468987.17,
+                "The Trevor Project": 499392.28,
+                "War Child": 469221.35,
+                "WWF": 393552.61,
             });
         });
     });

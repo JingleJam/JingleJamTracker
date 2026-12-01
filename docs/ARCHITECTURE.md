@@ -97,10 +97,17 @@ After a restart the backups are served until the next refresh (at most 10 second
 | Figure | Calculation |
 |---|---|
 | **Total raised** | Tiltify's total for the fundraiser |
-| **Cause total** | The sum of campaigns for that cause (for a team event, only the money donated directly to it, since its supporting campaigns are counted separately), **plus** an equal share of campaigns that support all causes (no region, the "All The Charities" region, or a region that isn't one of this year's causes), **plus** an equal share of any money not assigned to a campaign (the fundraiser total minus the sum of all campaigns, mostly donations made directly to the event). See [Tiltify Data Model](TILTIFY.md) for how these objects relate. An optional `override` in `kv/causes.json` moves a fixed amount to one cause from the others. |
+| **Cause total** | The sum of each fundraiser's own donations (`amount_raised`) for that cause (a team event's or a campaign's total also includes its supporting campaigns, which are counted towards their own cause), **plus** an equal share of fundraisers that support all causes (no region, the "All The Charities" region, or a region that isn't one of this year's causes), **plus** an equal share of the money not in any fundraiser: donations made directly to the event (the event's own `amountRaised` from Tiltify) and money the search hasn't caught up with yet (the event total minus every fundraiser's own donations minus the event's own, never below 0). That shared money is smoothed between refreshes (below). See [Tiltify Data Model](TILTIFY.md) for how these objects relate. An optional `override` in `kv/causes.json` moves a fixed amount to one cause from the others. |
 | **Donations** | The Yogscast API's donation count. If that gives an average donation of £10 or less (a sign the count is wrong), the collections count is used instead. |
 | **Collections** | Tiltify reward quantity minus remaining |
 | **Dollar conversion rate** | The `@yogscast` user's dollar total this year (lifetime total minus `DOLLAR_OFFSET`) divided by their pound total. Falls back to `CONVERSION_RATE`. |
+
+Tiltify's event total updates every refresh, but its campaign search is behind it: usually by 10 to 20 seconds, and for some fundraisers by hours. So the money not in any fundraiser swings by hundreds of pounds between refreshes, and shared out as it is every cause would dip by its share whenever the search caught up. The shared money is held between refreshes instead ([api.ts](../workers/tiltify-cache/src/api.ts) `holdSharedMoney`):
+
+- The money not in any fundraiser uses the lowest of the last 4 refreshes, so money the search is about to give to a cause isn't shared out first.
+- The shared money only goes down once it has been lower for 9 refreshes in a row (a refund or a correction).
+- While the search is ahead of the event total, the causes can add up to a little more than the event total (the event's own breakdown still adds up), until the event total catches up.
+- The state is kept in the internal summary (never served), so it's in the Durable Object snapshot and carries on after a cold start. It starts again for another `YEAR` or `FUNDRAISER_PUBLIC_ID`.
 
 ## How fresh is the data?
 
