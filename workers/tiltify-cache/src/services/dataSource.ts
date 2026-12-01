@@ -17,8 +17,8 @@ export class TiltifySource implements DataSource {
         this.env = env;
     }
 
-    getLatestData(): Promise<ApiResponse> {
-        return getLatestData(this.env);
+    getLatestData(previous: ApiResponse | null = null): Promise<ApiResponse> {
+        return getLatestData(this.env, previous?.sharedHold);
     }
 
     getFactDetails(id: string): Promise<FactDetails> {

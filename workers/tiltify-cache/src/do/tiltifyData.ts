@@ -402,7 +402,7 @@ export class TiltifyData {
     }
 
     private async fetchLatestData(persistNow = false): Promise<boolean> {
-        const newData = await this.source.getLatestData();
+        const newData = await this.source.getLatestData(this.summary);
         const checkFailures = !this.source.demo;    // A demo that starts again legitimately goes back to nothing raised
 
         // Keep the current data if the raised amount is not valid

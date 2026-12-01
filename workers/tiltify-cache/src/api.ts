@@ -10,12 +10,15 @@ import { Campaign } from "tiltify-cache/types/Campaign";
 import { TiltifyMultiSearchCampaign, TiltifyMultiSearchResult } from "tiltify-cache/types/tiltify/TiltifyMultiSearchCampaign";
 import { TiltifyTemplateFact } from "./types/tiltify/TiltifyTemplateFact";
 import { TiltifyUser } from "./types/tiltify/TiltifyUser";
+import { SharedHold } from "tiltify-cache/types/SharedHold";
 import { OPTIONAL_LOOKUP_TIMEOUT_MS, TILTIFY_ATTEMPTS } from "tiltify-cache/constants";
 import { withRetries } from "tiltify-cache/utils/fetch";
 
 const maxSim = 6; // Maximum number of simultaneous fetches
 const maxDescriptionLength = 1024;
 const maxCampaigns = (20 * 900) - 2; // Maximum number of campaigns that can be fetched
+const EVENT_DIRECT_REFRESHES = 4; // Donations made directly to the event use the lowest of this many refreshes (the search is usually 10-20 seconds behind)
+const SHARED_LOWER_REFRESHES = 9; // The money shared by every cause only goes down once it has been lower for this many refreshes in a row (90 seconds). More than EVENT_DIRECT_REFRESHES, so a timing difference is never taken as a drop
 
 // Old Team Data
 // End of 2020 yogscast dollar amount = 2827226.00
@@ -28,12 +31,18 @@ const maxCampaigns = (20 * 900) - 2; // Maximum number of campaigns that can be 
 // End of 2023 yogscast dollar amount = 5747814.82
 // Pre-2024 Jingle Jam dollar amount = 8215739.75
 // End of 2025 yogscast dollar amount = 10544622.38
-async function getSummaryData(env: Env): Promise<ApiResponse> {
+async function getSummaryData(env: Env, sharedHold: SharedHold | null = null): Promise<ApiResponse> {
   let campaignsComputed: Campaign[] = [];
   
   let causes: Cause[] = JSON.parse(await env.JINGLE_JAM_DATA.get('causes') || "") || [];
 
   let apiResponse = await getDefaultResponse(env, new Date(), causes);
+
+  // Carry on smoothing the shared money from the previous refresh, unless it was for another year or event.
+  // It's kept as it is if the campaigns don't load.
+  if (sharedHold && sharedHold.year === env.YEAR && sharedHold.fundraiserId === env.FUNDRAISER_PUBLIC_ID) {
+    apiResponse.sharedHold = sharedHold;
+  }
 
   try {
     // Perform all Tiltify and Yogscast lookups in parallel. The Yogscast lookups only add the donation count and the
@@ -113,6 +122,7 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
 
       // Cycle through all campaigns and calculate the amount raised for each cause
       let campaignAmountPounds = 0;
+      let sharedCampaignPounds = 0;     // Campaigns split across every cause
       for (const campaign of campaigns) {
         // Split the campaign across all causes if it has no region, the "All The Charities" region,
         // or a region that isn't one of this year's causes (e.g. a stale region from a copied campaign)
@@ -123,6 +133,9 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
         // counted separately towards their own region, so only count the team event's direct donations.
         let raisedAmount = (campaign.type === 'team_event' ? campaign.amount_raised : campaign.total_amount_raised) || 0;
         campaignAmountPounds += raisedAmount;
+        if (isAllCauseCampaign) {
+          sharedCampaignPounds += raisedAmount;
+        }
 
         // If the campaign donates to all charities, divide the amount by the number of causes.
         // Each cause's share is left unrounded here and only rounded once at the end: rounding every campaign's
@@ -144,15 +157,15 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
         }
       }
 
-      // Clean up the raised amounts if the total raised amount is different from the sum of all campaign amounts
-      // This is mainly donations made directly to the fundraising event
-      const amountDifference = apiResponse.raised - campaignAmountPounds;
-      if (amountDifference > 0) {
-        // Fix the cause data
-        const causeAmount = amountDifference / apiResponse.causes.length;
-        for (const cause of apiResponse.causes) {
-          cause.raised += causeAmount;
-        }
+      // Share the rest of the event's total between every cause: this is mainly donations made directly to the fundraising event.
+      // The event total and the campaign search update at different times, so the shared money is smoothed (see holdSharedMoney).
+      const eventDirect = Math.max(apiResponse.raised - campaignAmountPounds, 0);
+      const sharedHold = holdSharedMoney(sharedCampaignPounds, eventDirect, apiResponse.sharedHold, env);
+      apiResponse.sharedHold = sharedHold;
+
+      const causeAmount = (sharedHold.pool - sharedCampaignPounds) / apiResponse.causes.length;
+      for (const cause of apiResponse.causes) {
+        cause.raised += causeAmount;
       }
 
       // Any manual adjustments to causes? This is if manual donations are made to the entire fundraiser, but not to a specific cause
@@ -262,6 +275,26 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
   }
 
   return apiResponse;
+}
+
+// The money shared by every cause: campaigns split across every cause, plus donations made directly to the event
+// (the event total minus every campaign). Tiltify's campaign search only updates every ~20 seconds but the event total
+// updates every refresh, so the event total minus the campaigns swings by hundreds of pounds between refreshes:
+// up while the search is behind (money given to one cause counted as shared for a moment), and down when it catches up.
+// Shared out as it is, every cause would go down by its share of that swing.
+//   - The direct donations used are the lowest of the last few refreshes, so money the search hasn't caught up with isn't shared out
+//   - The shared money never goes down, unless it has been lower for several refreshes in a row (a refund or a correction)
+function holdSharedMoney(sharedCampaigns: number, eventDirect: number, previous: SharedHold | undefined, env: Env): SharedHold {
+  const recentEventDirect = [...(previous?.recentEventDirect || []), eventDirect].slice(-EVENT_DIRECT_REFRESHES);
+  const pool = sharedCampaigns + Math.min(...recentEventDirect);
+  const hold = { year: env.YEAR, fundraiserId: env.FUNDRAISER_PUBLIC_ID, recentEventDirect, pool, lowerRefreshes: 0 };
+
+  if (!previous || pool >= previous.pool) {
+    return hold;
+  }
+
+  const lowerRefreshes = previous.lowerRefreshes + 1;
+  return lowerRefreshes >= SHARED_LOWER_REFRESHES ? hold : { ...hold, pool: previous.pool, lowerRefreshes };
 }
 
 // A lookup the refresh can do without failed, so carry on with its fallback
@@ -407,9 +440,9 @@ export function normalizeEnv(env: Env): void {
   env.CONVERSION_RATE = parseFloat(env.CONVERSION_RATE.toString());
 }
 
-// Get the latest data from the Tiltify and Yogscast APIs
-export async function getLatestData(env: Env): Promise<ApiResponse> {
+// Get the latest data from the Tiltify and Yogscast APIs, carrying on from the previous refresh's shared money (see holdSharedMoney)
+export async function getLatestData(env: Env, sharedHold: SharedHold | null = null): Promise<ApiResponse> {
   normalizeEnv(env);
 
-  return await getSummaryData(env);
+  return await getSummaryData(env, sharedHold);
 }
