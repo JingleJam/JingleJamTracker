@@ -66,6 +66,8 @@ The Durable Objects live in a separate Worker, `tiltify-cache` ([workers/tiltify
 
 If a refresh comes back with a total of 0 or no campaigns while the previous data had them, the previous data is kept. A brief Tiltify outage never blanks the tracker.
 
+Each request has a time limit (`TILTIFY_TIMEOUT_MS`, 8 seconds, for Tiltify, and `OPTIONAL_LOOKUP_TIMEOUT_MS`, 5 seconds, for the two Yogscast lookups), and each search page and the event's totals are tried twice (`TILTIFY_ATTEMPTS`). Tiltify's search sometimes hangs until a gateway gives up about 60 seconds later, so without them one slow request held up the whole refresh for a minute.
+
 ### 2. API request
 
 1. A visitor's browser, or an API user, calls an endpoint such as `/api/v1/event`, `/api/v1/campaigns` or `/api/v1/causes/{cause}`.

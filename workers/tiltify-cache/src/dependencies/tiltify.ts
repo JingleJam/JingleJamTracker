@@ -3,6 +3,8 @@ import { TiltifyTemplateFact, TiltifyTemplateFactResponse } from "tiltify-cache/
 import { TiltifyUser, TiltifyUserResponse } from "tiltify-cache/types/tiltify/TiltifyUser";
 import { TiltifyLeaderboards, TiltifyLeaderboardsResponse } from "tiltify-cache/types/tiltify/TiltifyLeaderboards";
 import { TiltifyDonations, TiltifyDonationsResponse } from "tiltify-cache/types/tiltify/TiltifyDonations";
+import { TILTIFY_TIMEOUT_MS } from "tiltify-cache/constants";
+import { fetchWithTimeout } from "tiltify-cache/utils/fetch";
 
 /*
     Tiltify's GraphQL API only accepts the queries its own website sends ("Client query not allowed" otherwise),
@@ -39,7 +41,7 @@ export async function getFact(id: string): Promise<TiltifyTemplateFact | null> {
         ...TILTIFY_API_OPTIONS
     };
 
-    const response = await fetch(TILTIFY_API_ENDPOINT, request);
+    const response = await fetchWithTimeout(TILTIFY_API_ENDPOINT, request, TILTIFY_TIMEOUT_MS);
     const data = (await response.json()) as TiltifyTemplateFactResponse;
     return data?.data?.fact || null;
 }
@@ -53,6 +55,8 @@ export async function getFact(id: string): Promise<TiltifyTemplateFact | null> {
 
     The search returns at most 1000 results per filter, so callers split the campaigns into groups
     with extraFilter (e.g. by region) to keep each group under that limit.
+
+    Throws if the request fails or takes longer than TILTIFY_TIMEOUT_MS.
 */
 export async function getCampaigns(fundraiserPublicId: string, extraFilter: string, offset: number): Promise<TiltifyMultiSearchResult> {
     const request: RequestInit = {
@@ -83,7 +87,11 @@ export async function getCampaigns(fundraiserPublicId: string, extraFilter: stri
         },
     };
 
-    const response = await fetch(TILTIFY_MULTI_SEARCH_ENDPOINT, request);
+    const response = await fetchWithTimeout(TILTIFY_MULTI_SEARCH_ENDPOINT, request, TILTIFY_TIMEOUT_MS);
+    // A failed page (e.g. a gateway's 504) is thrown, so the caller can retry it rather than miss its campaigns
+    if (!response.ok) {
+        throw new Error(`Tiltify search returned ${response.status}`);
+    }
     const data = (await response.json()) as TiltifyMultiSearchResponse;
     
     return data?.results?.[0] as TiltifyMultiSearchResult || {
@@ -107,7 +115,7 @@ export async function getCampaigns(fundraiserPublicId: string, extraFilter: stri
         - Getting user's total amount raised
         - Getting user's team memberships
 */
-export async function getUserBySlug(slug: string): Promise<TiltifyUser | null> {
+export async function getUserBySlug(slug: string, timeoutMs: number = TILTIFY_TIMEOUT_MS): Promise<TiltifyUser | null> {
     const query = `query get_user_by_slug($slug: String!) {\n  user(slug: $slug) {\n    id\n    username\n    slug\n    description\n    createdAt\n    totalAmountRaised {\n      currency\n      value\n      __typename\n    }\n    avatar {\n      alt\n      src\n      __typename\n    }\n    social {\n      twitter\n      discord\n      facebook\n      website\n      snapchat\n      instagram\n      youtube\n      tiktok\n      twitch\n      linkedin\n      __typename\n    }\n    teamMemberships {\n      publicId\n      roles {\n        publicId\n        name\n        description\n        __typename\n      }\n      team {\n        id\n        publicId\n        slug\n        name\n        description\n        avatar {\n          src\n          alt\n          width\n          height\n          __typename\n        }\n        totalAmountRaised {\n          value\n          currency\n          __typename\n        }\n        memberCount\n        __typename\n      }\n      __typename\n    }\n    publishedCampaigns(first: 4) {\n      edges {\n        node {\n          ...campaignProfileAttributes\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    publishedAuctionHouses(first: 10) {\n      edges {\n        node {\n          publicId\n          avatar {\n            src\n            __typename\n          }\n          name\n          slug\n          cause {\n            name\n            __typename\n          }\n          totalAmountRaised {\n            value\n            currency\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    retiredCampaigns(first: 6) {\n      edges {\n        cursor\n        node {\n          ...campaignProfileAttributes\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    profileBadges {\n      earned\n      id\n      key\n      description\n      name\n      rank\n      translationKey\n      shareText\n      image {\n        src\n        __typename\n      }\n      smallImage {\n        src\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  badgeGroups {\n    description\n    key\n    name\n    rank\n    translationKey\n    badges(userId: 3) {\n      earned\n      id\n      key\n      description\n      name\n      rank\n      translationKey\n      shareText\n      image {\n        src\n        __typename\n      }\n      smallImage {\n        src\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n\nfragment campaignProfileAttributes on Campaign {\n  publicId\n  name\n  slug\n  live\n  goal {\n    value\n    currency\n    __typename\n  }\n  totalAmountRaised {\n    value\n    currency\n    __typename\n  }\n  avatar {\n    src\n    __typename\n  }\n  cardImage {\n    src\n    __typename\n  }\n  cause {\n    id\n    name\n    slug\n    avatar {\n      src\n      alt\n      __typename\n    }\n    __typename\n  }\n  livestream {\n    channel\n    type\n    __typename\n  }\n  user {\n    id\n    username\n    slug\n    avatar {\n      src\n      __typename\n    }\n    __typename\n  }\n  team {\n    id\n    name\n    slug\n    avatar {\n      src\n      __typename\n    }\n    __typename\n  }\n  publishedAt\n  __typename\n}`;
 
     const request: RequestInit = {
@@ -121,7 +129,7 @@ export async function getUserBySlug(slug: string): Promise<TiltifyUser | null> {
         ...TILTIFY_API_OPTIONS
     };
 
-    const response = await fetch(TILTIFY_API_ENDPOINT, request);
+    const response = await fetchWithTimeout(TILTIFY_API_ENDPOINT, request, timeoutMs);
     const data = (await response.json()) as TiltifyUserResponse;
     return data?.data?.user || null;
 }
@@ -146,7 +154,7 @@ export async function getLeaderboards(id: string, limit: number): Promise<Tiltif
         ...TILTIFY_API_OPTIONS
     };
 
-    const response = await fetch(TILTIFY_API_ENDPOINT, request);
+    const response = await fetchWithTimeout(TILTIFY_API_ENDPOINT, request, TILTIFY_TIMEOUT_MS);
     const data = (await response.json()) as TiltifyLeaderboardsResponse;
     return data?.data?.fact || null;
 }
@@ -172,7 +180,7 @@ export async function getDonations(id: string, limit: number): Promise<TiltifyDo
         ...TILTIFY_API_OPTIONS
     };
 
-    const response = await fetch(TILTIFY_API_ENDPOINT, request);
+    const response = await fetchWithTimeout(TILTIFY_API_ENDPOINT, request, TILTIFY_TIMEOUT_MS);
     const data = (await response.json()) as TiltifyDonationsResponse;
     return data?.data?.fact || null;
 }
