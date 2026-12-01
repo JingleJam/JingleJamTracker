@@ -124,12 +124,13 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
         let raisedAmount = (campaign.type === 'team_event' ? campaign.amount_raised : campaign.total_amount_raised) || 0;
         campaignAmountPounds += raisedAmount;
 
-        // If the campaign donates to all charities, divide the amount by the number of causes
-        let causeAmount = raisedAmount;
+        // If the campaign donates to all charities, divide the amount by the number of causes.
+        // Each cause's share is left unrounded here and only rounded once at the end: rounding every campaign's
+        // share (e.g. £35 / 8 = £4.375 → £4.38) adds up to a few pence per campaign, mostly upwards.
+        let causeAmount = roundAmount(raisedAmount);
         if (isAllCauseCampaign) {
           causeAmount = raisedAmount / apiResponse.causes.length;
         }
-        causeAmount = roundAmount(causeAmount);
 
         // Add the amount to the correct cause
         for (const cause of apiResponse.causes) {
