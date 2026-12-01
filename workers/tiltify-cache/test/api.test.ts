@@ -21,6 +21,8 @@ let searchFilters: string[] = [];
 let nextId = 0;
 let yogscastDown = false;       // The Yogscast API answers with an HTML error page, as it does outside the event
 let yogscastUserDown = false;   // Tiltify's user lookup fails
+let yogscastTotal: object = { donations: 0 };   // What the Yogscast API returns
+let rewardsRemaining = 100;     // Collections not yet claimed, out of 100
 
 // Build a search hit, with defaults for a published campaign in this year's event
 function fundraiser(overrides: Partial<TiltifyMultiSearchCampaign> = {}): TiltifyMultiSearchCampaign {
@@ -105,7 +107,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
             data: {
                 fact: {
                     totalAmountRaised: { currency: "GBP", value: eventTotal.toFixed(2) },
-                    rewards: [{ quantity: 100, remaining: 100 }],
+                    rewards: [{ quantity: 100, remaining: rewardsRemaining }],
                 },
             },
         });
@@ -122,7 +124,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
         if (yogscastDown) {
             return new Response("<!DOCTYPE html><html><head><title>The Yogscast</title></head></html>", { status: 503, headers: { "content-type": "text/html" } });
         }
-        return Response.json({ donations: 0 });
+        return Response.json(yogscastTotal);
     }
 
     throw new Error(`Unexpected fetch: ${url}`);
@@ -175,6 +177,8 @@ describe("getLatestData", () => {
         nextId = 0;
         yogscastDown = false;
         yogscastUserDown = false;
+        yogscastTotal = { donations: 0 };
+        rewardsRemaining = 100;
         vi.stubGlobal("fetch", vi.fn(fakeFetch));
         consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -203,6 +207,47 @@ describe("getLatestData", () => {
                 expect(data.dollarConversionRate).toBe(1.33);
             }
             expect(consoleWarn).toHaveBeenCalledWith("Yogscast API lookup failed, using its fallback:", "Yogscast API returned 503");
+        });
+    });
+
+    describe("donation count", () => {
+        beforeEach(() => {
+            fundraisers = [fundraiser({ total_amount_raised: 100000 })];
+            eventTotal = 100000;
+            rewardsRemaining = 40;  // 60 collections redeemed
+        });
+
+        it("adds the Yogscast API's donations without a reward to the collections redeemed", async () => {
+            yogscastTotal = { donations: 2774, donations_with_reward: 2688 };
+
+            const data = await getLatestData(createEnv());
+
+            expect(data.collections.redeemed).toBe(60);
+            expect(data.donations).toBe(60 + 86);
+        });
+
+        it("uses the collections redeemed when the Yogscast API is down", async () => {
+            yogscastDown = true;
+
+            const data = await getLatestData(createEnv());
+
+            expect(data.donations).toBe(60);
+        });
+
+        it("never takes away from the collections redeemed when more donations have a reward than in total", async () => {
+            yogscastTotal = { donations: 2688, donations_with_reward: 2774 };
+
+            const data = await getLatestData(createEnv());
+
+            expect(data.donations).toBe(60);
+        });
+
+        it("uses the collections redeemed when the Yogscast API's count gives an average donation of £10 or less", async () => {
+            yogscastTotal = { donations: 10000, donations_with_reward: 9000 };
+
+            const data = await getLatestData(createEnv());
+
+            expect(data.donations).toBe(60);
         });
     });
 

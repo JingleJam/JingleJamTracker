@@ -71,13 +71,14 @@ async function getSummaryData(env: Env): Promise<ApiResponse> {
       apiResponse.collections.redeemed = 0;
     }
 
-    // Get donation counts from Yogscast API
+    // Get the donation count: Tiltify's collections redeemed (fresher than the Yogscast API, which lags) plus the
+    // Yogscast API's donations without a reward (donations - donations_with_reward, never below 0)
 
     // If the average donation is less than 10, don't use the donations from the Yogscast API
     try {
       if(yogscastAPI?.donations && (apiResponse.raised/yogscastAPI?.donations) > 10) {
-        //apiResponse.donations = (yogscastAPI?.donations - yogscastAPI?.donations_with_reward) + apiResponse.collections.redeemed || 0;
-        apiResponse.donations = yogscastAPI?.donations || 0;
+        const donationsWithoutReward = Math.max(0, Math.round(yogscastAPI.donations - yogscastAPI.donations_with_reward) || 0);
+        apiResponse.donations = apiResponse.collections.redeemed + donationsWithoutReward;
       } else {
         apiResponse.donations = apiResponse.collections.redeemed;
       }

@@ -96,7 +96,7 @@ GET /api/v1/event
 | `meta` | [`Meta`](#meta) | When the data was refreshed, the event dates and the GBP → USD rate |
 | `raised` | `number` | Total raised by the whole event, in pounds |
 | `raisedBreakdown` | [`RaisedBreakdown`](#raisedbreakdown) | `raised` split into money given to specific causes (`direct`) and money given to every cause (`shared`) |
-| `donations` | `number` | Total number of donations |
+| `donations` | `number` | Total number of donations: collections redeemed plus donations without a reward (from the Yogscast API) |
 | `collections.redeemed` | `number` | Number of Jingle Jam game collections claimed |
 | `collections.total` | `number` | Number of collections available |
 | `history` | [`YearResult[]`](#yearresult) | Final totals for every previous year, oldest first |

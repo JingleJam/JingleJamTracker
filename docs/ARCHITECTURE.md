@@ -58,7 +58,7 @@ The Durable Objects live in a separate Worker, `tiltify-cache` ([workers/tiltify
 
 1. An alarm fires in `TiltifyData`. It schedules the next alarm first, so a failed refresh doesn't stop the loop.
 2. It reads `causes` and `summary` (history) from KV.
-3. In parallel, it fetches the fundraiser's totals and rewards from Tiltify, the donation count from the Yogscast API, and the `@yogscast` user's lifetime dollar total (used for the conversion rate).
+3. In parallel, it fetches the fundraiser's totals and rewards from Tiltify, the count of donations without a reward from the Yogscast API, and the `@yogscast` user's lifetime dollar total (used for the conversion rate).
 4. It fetches every campaign from Tiltify, 6 pages of 100 at a time.
 5. It works out each cause's total, builds the campaign list sorted by amount raised, and replaces what is in memory:
    - the **summary** (totals, causes, history and the top 100 campaigns, in an internal format; [`/api/v1/event`](API.md#get-apiv1event) serves the top 25 of them and the legacy `/api/tiltify` all 100)
@@ -96,7 +96,7 @@ After a restart the backups are served until the next refresh (at most 10 second
 |---|---|
 | **Total raised** | Tiltify's total for the fundraiser |
 | **Cause total** | The sum of campaigns for that cause (for a team event, only the money donated directly to it, since its supporting campaigns are counted separately), **plus** an equal share of campaigns that support all causes (no region, the "All The Charities" region, or a region that isn't one of this year's causes), **plus** an equal share of any money not assigned to a campaign (the fundraiser total minus the sum of all campaigns, mostly donations made directly to the event). See [Tiltify Data Model](TILTIFY.md) for how these objects relate. An optional `override` in `kv/causes.json` moves a fixed amount to one cause from the others. |
-| **Donations** | The Yogscast API's donation count. If that gives an average donation of £10 or less (a sign the count is wrong), the collections count is used instead. |
+| **Donations** | Collections redeemed (from Tiltify, which updates sooner than the Yogscast API) plus the Yogscast API's donations without a reward (`donations` minus `donations_with_reward`, never below 0). If the Yogscast API is down, or its `donations` gives an average donation of £10 or less (a sign the count is wrong), the collections count is used on its own. |
 | **Collections** | Tiltify reward quantity minus remaining |
 | **Dollar conversion rate** | The `@yogscast` user's dollar total this year (lifetime total minus `DOLLAR_OFFSET`) divided by their pound total. Falls back to `CONVERSION_RATE`. |
 
@@ -146,7 +146,7 @@ The API, the graph and the cron all use the Durable Object instances named `tilt
 | Data | Source | Stored in |
 |---|---|---|
 | Totals, collections, campaigns | Tiltify | `TiltifyData` memory (backed up to DO storage and KV) |
-| Donation count | Yogscast API | `TiltifyData` memory |
+| Donation count | Tiltify (collections redeemed) and Yogscast API (donations without a reward) | `TiltifyData` memory |
 | Causes (names, logos, colours) | [kv/causes.json](../kv/causes.json) | KV key `causes` |
 | Yearly history | [kv/summary.json](../kv/summary.json) | KV key `summary` |
 | Previous years' graph | [kv/trends-previous.json](../kv/trends-previous.json) | KV key `trends-previous` |
