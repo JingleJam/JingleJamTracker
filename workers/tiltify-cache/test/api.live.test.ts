@@ -39,13 +39,13 @@ function createEnv(): Env {
         ALL_CHARITIES_REGION_ID: ALL_CHARITIES_REGION_2025,
         YOGSCAST_USERNAME: "yogscast",
         LIVE_REFRESH_TIME: 10,
-        ENABLE_REFRESH: false,
+        REFRESH_MODE: "off",
         GRAPH_REFRESH_TIME: 600,
-        ENABLE_GRAPH_REFRESH: false,
         DEMO_MODE: "",
         ADMIN_TOKEN: undefined,
         JINGLE_JAM_DATA: { get: async (key: string) => kv[key] ?? null } as unknown as KVNamespace,
         TILTIFY_DATA: {} as DurableObjectNamespace,
+        GRAPH_DATA: {} as DurableObjectNamespace,
     };
 }
 

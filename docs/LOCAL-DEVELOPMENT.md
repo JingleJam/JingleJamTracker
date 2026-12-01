@@ -60,20 +60,24 @@ The Pages Functions reach the Worker's Durable Objects through Wrangler's local 
 Both services share one local state directory, `.wrangler/state` in the repository root, so they see the same KV and Durable Object data.
 
 - **Static data.** `causes`, `summary` and `trends-previous` are copied from [kv/](../kv/) into local KV by `npm run seed`. This runs automatically before every `npm run dev`, so edits to those files take effect on the next start.
-- **Live data.** On the first request to `/api/v1/event` with an empty cache, the Worker fetches the current data from Tiltify. The timed refresh loops are **off** locally, so the data stays as it is until you restart or reset, or refresh it with [`POST /api/v1/refresh`](API.md#admin-endpoints) (e.g. after editing `kv/causes.json` and running `npm run seed`).
+- **Live data.** On the first request to `/api/v1/event` with an empty cache, the Worker fetches the current data from Tiltify. With `REFRESH_MODE="off"` from `.dev.vars.example`, the timed refresh loops are **off** locally, so the data stays as it is until you restart or reset, or refresh it with [`POST /api/v1/refresh`](API.md#admin-endpoints) (e.g. after editing `kv/causes.json` and running `npm run seed`).
 - **Reset.** `npm run reset` deletes all local state and re-seeds KV.
 
 ### Turning on refresh loops
 
-To poll Tiltify on a timer, as production does during the event, uncomment these lines in `workers/tiltify-cache/.dev.vars`:
+To poll Tiltify on a timer, as production does during the event, set `REFRESH_MODE` in `workers/tiltify-cache/.dev.vars`:
 
 ```ini
-ENABLE_REFRESH="true"
-ENABLE_GRAPH_REFRESH="true"
+REFRESH_MODE="live"
 ```
 
-> [!WARNING]
-> Values in `.dev.vars` are strings, so **any** non-empty value, including `"false"`, turns the setting on. To turn it off, comment the line out.
+| Mode | Locally |
+|---|---|
+| `off` | No timed refresh (the default in `.dev.vars.example`) |
+| `live` | Polls Tiltify every `LIVE_REFRESH_TIME` seconds, whatever the date |
+| `auto` | Follows the deployed [refresh schedule](ARCHITECTURE.md#refresh-schedule) for `YEAR`. This is also what you get with no `REFRESH_MODE` in `.dev.vars`. |
+
+The graph only records points between the event's start and end, so it stays empty locally outside the event, even with `live`. Use [demo mode](#demo-mode) to see a filled graph. `wrangler dev` doesn't run the alarm-checking cron, but the first request to each Durable Object does the same check.
 
 ### Testing with live-looking data
 
@@ -125,7 +129,7 @@ The demo uses the causes and history from KV, with generated campaigns, team eve
 
 The last cause gets no campaigns of its own, so it only has its share of the money given to every cause.
 
-- **Timing.** The event lasts as long as the real one, and money comes in at about the real event's pace, so the totals move on every refresh. The data refreshes every `LIVE_REFRESH_TIME` seconds, even with `ENABLE_REFRESH` off.
+- **Timing.** The event lasts as long as the real one, and money comes in at about the real event's pace, so the totals move on every refresh. The data refreshes every `LIVE_REFRESH_TIME` seconds, even with `REFRESH_MODE="off"`.
 - **Campaigns.** There are no campaigns or team events before the start. About 140 go up as the event starts, including the team events and the edge cases, and the rest during the event, more of them early on, until there are about 350. Each raises its money between being published and the end. Goals are 10–50% of what a campaign raises by the end, so most pass their goal around the middle of the event.
 - **Live streams.** Streams last half an hour to a few hours. How many are live follows the time of day, counted from a 17:00 start like the real event: most in the evening, fewest in the morning, and extra on the opening night and the final day.
 - **Restarting the demo.** The first request stores the demo's start time in KV (`demo-clock`), so the totals, the graph and every page agree, and file changes don't restart it. `npm run seed` clears it, which also happens on every `npm run dev`. Changing the mode also starts again.

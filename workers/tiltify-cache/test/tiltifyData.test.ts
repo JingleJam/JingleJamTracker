@@ -133,7 +133,7 @@ async function createTiltifyData(campaigns: Campaign[], initialSummary: ApiRespo
     const env = {
         YEAR,
         FUNDRAISER_PUBLIC_ID: "event-2026",
-        ENABLE_REFRESH: false,
+        REFRESH_MODE: "off",
         ADMIN_TOKEN,
         JINGLE_JAM_DATA: { get: async (key: string, type?: string) => kv[key] ? (type === "json" ? JSON.parse(kv[key]) : kv[key]) : null },
     } as unknown as Env;
