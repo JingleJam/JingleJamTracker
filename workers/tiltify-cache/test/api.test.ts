@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLatestData } from "tiltify-cache/api";
-import { getEventResponse } from "tiltify-cache/responses";
+import { TiltifyData } from "tiltify-cache/do/tiltifyData";
+import { getEventResponse, getLegacySummary } from "tiltify-cache/responses";
+import { ApiResponse } from "tiltify-cache/types/ApiResponse";
 import { Env } from "tiltify-cache/types/env";
 import { TiltifyMultiSearchCampaign } from "tiltify-cache/types/tiltify/TiltifyMultiSearchCampaign";
 
@@ -150,7 +152,7 @@ function createEnv(overrides: Record<string, number> = {}): Env {
         GRAPH_REFRESH_TIME: 600,
         DEMO_MODE: "",
         ADMIN_TOKEN: undefined,
-        JINGLE_JAM_DATA: { get: async (key: string) => kv[key] ?? null } as unknown as KVNamespace,
+        JINGLE_JAM_DATA: { get: async (key: string) => kv[key] ?? null, put: async () => {} } as unknown as KVNamespace,
         TILTIFY_DATA: {} as DurableObjectNamespace,
         GRAPH_DATA: {} as DurableObjectNamespace,
     };
@@ -442,6 +444,179 @@ describe("getLatestData", () => {
 
             expect(list.find(campaign => campaign.id === teamEvent.id)?.raisedBreakdown).toEqual({ teamEvent: 100, campaigns: 300 });
             expect(list.find(campaign => campaign.id === supporting.id)).not.toHaveProperty("raisedBreakdown");
+        });
+    });
+
+    describe("shared money between refreshes", () => {
+        // Tiltify's campaign search and its event total update at different times. These start from:
+        // cause-1 £1000, cause-2 £2000, £800 split across every cause, and £400 donated directly to the event,
+        // so every cause's shared money is (800 + 400) / 8 = £150.
+        let cause1: TiltifyMultiSearchCampaign;
+        let cause2: TiltifyMultiSearchCampaign;
+
+        beforeEach(() => {
+            cause1 = fundraiser({ region_public_id: "cause-1", total_amount_raised: 1000 });
+            cause2 = fundraiser({ region_public_id: "cause-2", total_amount_raised: 2000 });
+            fundraisers.push(cause1, cause2, fundraiser({ region_public_id: ALL_CHARITIES_REGION_ID, total_amount_raised: 800 }));
+            eventTotal = 4200;
+        });
+
+        // A refresh that carries on from the previous one, as TiltifyData does
+        const refresh = (previous: ApiResponse | null, env = createEnv()) => getLatestData(env, previous?.sharedHold);
+        const causeSum = (data: ApiResponse) => data.causes.reduce((sum, cause) => sum + cause.raised, 0);
+
+        function expectNoCauseWentDown(before: ApiResponse, after: ApiResponse) {
+            const raisedBefore = raisedByCause(before);
+            for (const [id, raised] of Object.entries(raisedByCause(after))) {
+                expect(raised, id).toBeGreaterThanOrEqual(raisedBefore[id]);
+            }
+        }
+
+        it("doesn't lower any cause when the search is ahead of the event total", async () => {
+            const first = await refresh(null);
+            expect(raisedByCause(first)["cause-3"]).toBe(150);
+
+            // As seen live: the event total went up £105, but the search had already gone up £135
+            // (cause-1 +£65, cause-2 +£70), so the event total minus the campaigns went down £30 for one refresh
+            cause1.total_amount_raised += 65;
+            cause2.total_amount_raised += 70;
+            eventTotal += 105;
+            const second = await refresh(first);
+            const raised = raisedByCause(second);
+
+            expectNoCauseWentDown(first, second);
+            expect(raised["cause-1"]).toBe(1215);
+            expect(raised["cause-2"]).toBe(2220);
+            expect(raised["cause-3"]).toBe(150);   // £146.25 without the hold
+
+            // For this refresh the causes add up to £30 more than the event total, which comes straight from Tiltify.
+            // The event's own breakdown still adds up to its total.
+            const event = getEventResponse(second, "https://example.com");
+            expect(event.raised).toBe(4305);
+            expect(causeSum(second)).toBeCloseTo(4335, 2);
+            expect(event.raisedBreakdown.direct + event.raisedBreakdown.shared).toBeCloseTo(event.raised, 2);
+
+            // The hold is internal, never in a response
+            expect(JSON.stringify(event)).not.toContain("sharedHold");
+            expect(JSON.stringify(getLegacySummary(second, "https://example.com"))).not.toContain("sharedHold");
+        });
+
+        it("adds up to the event total again once it catches up with the search", async () => {
+            const first = await refresh(null);
+            cause1.total_amount_raised += 65;
+            cause2.total_amount_raised += 70;
+            eventTotal += 105;
+            const second = await refresh(first);
+
+            eventTotal += 30;
+            const third = await refresh(second);
+            const raised = raisedByCause(third);
+
+            expectNoCauseWentDown(second, third);
+            expect(raised["cause-1"]).toBe(1215);
+            expect(raised["cause-2"]).toBe(2220);
+            expect(raised["cause-3"]).toBe(150);
+            expect(third.raised).toBe(4335);
+            expect(causeSum(third)).toBeCloseTo(third.raised, 2);
+
+            // And stays there
+            let latest = third;
+            for (let i = 0; i < 8; i++) {
+                const next = await refresh(latest);
+                expectNoCauseWentDown(latest, next);
+                expect(causeSum(next)).toBeCloseTo(next.raised, 2);
+                latest = next;
+            }
+        });
+
+        it("doesn't share out money the event total has but the search hasn't caught up with yet", async () => {
+            const first = await refresh(null);
+
+            // A £5000 donation to cause-1's campaign reaches the event total a refresh before the search
+            eventTotal += 5000;
+            const second = await refresh(first);
+            expect(raisedByCause(second)).toEqual(raisedByCause(first));   // Without this every cause would get £625 of it for one refresh
+
+            cause1.total_amount_raised += 5000;
+            const third = await refresh(second);
+            const raised = raisedByCause(third);
+
+            expectNoCauseWentDown(second, third);
+            expect(raised["cause-1"]).toBe(6150);
+            expect(raised["cause-3"]).toBe(150);
+            expect(causeSum(third)).toBeCloseTo(third.raised, 2);
+        });
+
+        it("accepts a lower amount once it has lasted 9 refreshes in a row, like a refund", async () => {
+            let latest = await refresh(null);
+
+            // £80 of the direct donations to the event is refunded
+            eventTotal -= 80;
+            for (let i = 1; i <= 8; i++) {
+                latest = await refresh(latest);
+                expect(raisedByCause(latest)["cause-3"], `refresh ${i}`).toBe(150);
+            }
+
+            latest = await refresh(latest);
+            expect(raisedByCause(latest)["cause-3"]).toBe(140);
+            expect(causeSum(latest)).toBeCloseTo(eventTotal, 2);
+        });
+
+        it("starts again with the shared money after a refresh that ended up higher again", async () => {
+            let latest = await refresh(null);
+
+            // Lower for 5 refreshes, then back up (the lowest recent amount is still the lower one for 3 more refreshes):
+            // the count of lower refreshes starts again, so 8 more lower refreshes don't lower the causes
+            eventTotal -= 80;
+            for (let i = 0; i < 5; i++) latest = await refresh(latest);
+            eventTotal += 80;
+            for (let i = 0; i < 4; i++) latest = await refresh(latest);
+            eventTotal -= 80;
+            for (let i = 0; i < 8; i++) {
+                latest = await refresh(latest);
+                expect(raisedByCause(latest)["cause-3"]).toBe(150);
+                expect(latest.sharedHold!.lowerRefreshes).toBe(i + 1);
+            }
+        });
+
+        it("starts again for another year or event", async () => {
+            // A hold with much more shared money than now
+            const hold = { ...(await refresh(null)).sharedHold!, pool: 99999 };
+            expect(raisedByCause(await getLatestData(createEnv(), hold))["cause-3"]).toBe(12499.88);
+
+            for (const other of [{ ...hold, year: 2025 }, { ...hold, fundraiserId: "event-2025" }]) {
+                const data = await getLatestData(createEnv(), other);
+                expect(raisedByCause(data)["cause-3"]).toBe(150);
+                expect(data.sharedHold).toMatchObject({ year: 2026, fundraiserId: EVENT_ID, pool: 1200, recentEventDirect: [400], lowerRefreshes: 0 });
+            }
+        });
+
+        it("carries on from the snapshot's held amount after a cold start", async () => {
+            vi.spyOn(console, "log").mockImplementation(() => {});
+            const snapshot: ApiResponse = { ...(await refresh(null)), date: new Date("2026-12-01T20:05:01.000Z") };
+
+            const storage = {
+                get: async (key: string) => key === "tiltify-data-2026" ? structuredClone(snapshot) : undefined,
+                put: async () => {},
+                delete: async () => {},
+                getAlarm: async () => null,
+                setAlarm: () => {},
+            };
+            let ready: Promise<unknown> = Promise.resolve();
+            const state = { storage, blockConcurrencyWhile: (fn: () => Promise<unknown>) => (ready = fn()) };
+            const tiltifyData = new TiltifyData(state as unknown as DurableObjectState, createEnv());
+            await ready;
+
+            // The first refresh after the cold start has the search ahead of the event total
+            cause1.total_amount_raised += 65;
+            cause2.total_amount_raised += 70;
+            eventTotal += 105;
+            await tiltifyData.alarm();
+
+            const summary = (tiltifyData as unknown as { summary: ApiResponse }).summary;
+            expectNoCauseWentDown(snapshot, summary);
+            expect(raisedByCause(summary)["cause-3"]).toBe(150);
+            expect(summary.sharedHold).toMatchObject({ pool: snapshot.sharedHold!.pool, lowerRefreshes: 1 });
         });
     });
 });
