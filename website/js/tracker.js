@@ -748,6 +748,8 @@
         '2024': '#6e4ee0',
         '2025': '#3ed0dd'
     }
+    // The live year is always drawn in Jingle Jam pink, independent of the past-year map above
+    const currentYearColor = '#e21251';
     let myChart;
 
     async function createGraph() {
@@ -795,11 +797,11 @@
                 label: year[0],
                 showLine: true,
                 fill: false,
-                borderColor: colors[year[0]],
-                backgroundColor: colors[year[0]],
-                borderWidth: 4,
+                borderColor: currentYearColor,
+                backgroundColor: currentYearColor,
+                borderWidth: 5,
                 pointRadius: 0,
-                pointHoverRadius: 3,
+                pointHoverRadius: 5,
                 order: 1,
                 data: currentData
             })
@@ -885,8 +887,10 @@
                     },
                     legend: {
                         labels: {
-                            sort: function(a, b) {
-                                return parseInt(a.text) - parseInt(b.text);
+                            // Same `order` as drawing (current year first), then by year
+                            sort: function(a, b, chartData) {
+                                return (chartData.datasets[a.datasetIndex].order - chartData.datasets[b.datasetIndex].order)
+                                    || (parseInt(a.text) - parseInt(b.text));
                             }
                         }
                     },
