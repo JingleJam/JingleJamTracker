@@ -2185,9 +2185,218 @@ html.jj-tv-mode body {
     height: calc(var(--tv) * 9.6);
 }
 
-/* Campaign tracker: the cause's logo sits beside the Jingle Jam logo, only in TV mode */
+/* Campaign tracker: the cause's logo sits beside the Jingle Jam logo (none for fundraisers supporting every cause) */
+#embedContainer .header-cause-link,
 #embedContainer .header-cause-logo {
     display: none;
+}
+
+#embedContainer .header-cause-link:has(.header-cause-logo[src]) {
+    display: flex;
+    align-items: center;
+    line-height: 0;
+}
+
+/* On the page: after the Jingle Jam logo, past a divider, and links to the cause's tracker */
+#embedContainer.campaign-tracker:not(.tv-mode) .cause-header {
+    justify-content: flex-start;
+}
+
+#embedContainer.campaign-tracker:not(.tv-mode) .header-cause-link {
+    order: 1;
+    padding-left: 20px;
+    border-left: 2px solid rgba(0, 0, 0, 0.12);
+    transition: opacity 0.1s ease;
+}
+
+#embedContainer.campaign-tracker:not(.tv-mode) .header-cause-link:hover {
+    opacity: 0.8;
+}
+
+#embedContainer.campaign-tracker:not(.tv-mode) .cause-toolbar {
+    order: 2;
+    margin-left: auto;
+}
+
+#embedContainer.campaign-tracker:not(.tv-mode) .header-cause-logo[src] {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 170px;
+    max-height: 56px;
+    object-fit: contain;
+}
+
+/*
+    Phones, on the cause, whole-event, campaign and team event trackers: the logo(s) and the toolbar stay on one line,
+    with a tighter toolbar and no home button (the Jingle Jam logo links home). They only wrap on very narrow screens.
+*/
+@media screen and (max-width: 768px) {
+    #embedContainer.cause-tracker:not(.tv-mode) .cause-header {
+        flex-wrap: wrap;
+        gap: 10px 12px;
+    }
+
+    #embedContainer.cause-tracker:not(.tv-mode) .cause-toolbar {
+        flex: none;
+        gap: 4px;
+    }
+
+    #embedContainer.cause-tracker:not(.tv-mode) #homeButton {
+        display: none;
+    }
+
+    #embedContainer.cause-tracker:not(.tv-mode) .toolbar-button {
+        width: 34px;
+        height: 34px;
+        font-size: 18px;
+    }
+
+    /* Campaign tracker: smaller logos when the cause's logo is beside the Jingle Jam logo */
+    #embedContainer.campaign-tracker:not(.tv-mode) .cause-header:has(.header-cause-logo[src]) .jj-logo img {
+        height: 32px;
+    }
+
+    #embedContainer.campaign-tracker:not(.tv-mode) .header-cause-link {
+        padding-left: 12px;
+    }
+
+    #embedContainer.campaign-tracker:not(.tv-mode) .header-cause-logo[src] {
+        max-width: 72px;
+        max-height: 32px;
+    }
+}
+
+/* Small phones: a little smaller again, so everything fits on one line down to 360px wide */
+@media screen and (max-width: 480px) {
+    #embedContainer.cause-tracker:not(.tv-mode) .cause-header {
+        column-gap: 10px;
+    }
+
+    #embedContainer.cause-tracker:not(.tv-mode) #currencySelectorObj > label {
+        margin-right: 6px !important;
+    }
+
+    #embedContainer.cause-tracker:not(.tv-mode) #currencySelectorObj .ui.slider.checkbox label {
+        padding-left: 4rem;
+    }
+
+    #embedContainer.campaign-tracker:not(.tv-mode) .cause-header:has(.header-cause-logo[src]) .jj-logo img {
+        height: 28px;
+    }
+
+    #embedContainer.campaign-tracker:not(.tv-mode) .header-cause-link {
+        padding-left: 10px;
+    }
+
+    #embedContainer.campaign-tracker:not(.tv-mode) .header-cause-logo[src] {
+        max-width: 64px;
+        max-height: 28px;
+    }
+
+}
+
+/*
+    Phones, on the campaign tracker:
+      - The social links stay on the owner's line (a long owner name is cut off with an ellipsis instead)
+      - The top donors and latest donations are one row each: avatar, name, then the amount on the right, without "DONATED".
+        A donation's comment goes under the name, with the amount staying on the name's line.
+*/
+@media screen and (max-width: 768px) {
+    #embedContainer .campaign-info-row {
+        flex-wrap: nowrap;
+    }
+
+    #embedContainer .campaign-info-row .campaign-social {
+        flex: none;
+        flex-wrap: nowrap;
+        gap: 12px;
+    }
+
+    #embedContainer .donor-columns .campaign-item {
+        grid-template-columns: 40px minmax(0, 1fr) auto;
+        grid-template-areas: "avatar content total";
+        align-items: center;
+        column-gap: 12px;
+        padding: 12px 16px;
+    }
+
+    #embedContainer .donor-columns .campaign-avatar {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        align-self: center;
+    }
+
+    #embedContainer .donor-columns .campaign-avatar-initial {
+        font-size: 17px;
+    }
+
+    #embedContainer .donor-columns .campaign-total {
+        align-self: center;
+        min-width: 0;
+        margin-top: 0;
+    }
+
+    #embedContainer .donor-columns .campaign-total .raised-total {
+        font-size: 18px;
+    }
+
+    #embedContainer .donor-columns .campaign-total .raised-label {
+        display: none;
+    }
+
+    #embedContainer .donor-columns .campaign-item:has(.campaign-owner) {
+        grid-template-areas:
+            "avatar name    total"
+            "avatar comment comment";
+        row-gap: 2px;
+    }
+
+    #embedContainer .donor-columns .campaign-item:has(.campaign-owner) .campaign-content {
+        display: contents;
+    }
+
+    #embedContainer .donor-columns .campaign-item:has(.campaign-owner) .campaign-name {
+        grid-area: name;
+        align-self: baseline;
+    }
+
+    #embedContainer .donor-columns .campaign-item:has(.campaign-owner) .campaign-total {
+        align-self: baseline;
+    }
+
+    #embedContainer .donor-columns .campaign-item:has(.campaign-owner) .campaign-owner {
+        grid-area: comment;
+        margin-top: 0;
+    }
+}
+
+/* The currency switch never breaks onto two lines */
+#embedContainer .cause-toolbar #currencySelectorObj {
+    display: flex;
+    align-items: center;
+    flex: none;
+    white-space: nowrap;
+}
+
+/* The slider is taller than its track, so its track and "£" sat above the "$" and the toolbar icons. At the
+   height of its 1rem label line, the track and "£" are centred on the toolbar's centre line. */
+#embedContainer .cause-toolbar #currencySelectorObj .ui.slider.checkbox {
+    min-height: 1rem;
+    height: 1rem;
+}
+
+/* Phones: the toolbar is tighter, so the currency switch needs its own space after the search button */
+@media screen and (max-width: 768px) {
+    #embedContainer.cause-tracker:not(.tv-mode) .cause-toolbar #currencySelectorObj {
+        margin-left: 10px !important;   /* Segments have margin: 0 !important */
+    }
+}
+
+/* In TV mode it isn't a link */
+#embedContainer.tv-mode .header-cause-link {
+    pointer-events: none;
 }
 
 #embedContainer.tv-mode .cause-header:has(.header-cause-logo[src]) {
@@ -2206,10 +2415,6 @@ html.jj-tv-mode body {
     max-width: calc(var(--tv) * 16);
     max-height: calc(var(--tv) * 8);
     object-fit: contain;
-}
-
-#embedContainer.tv-mode .campaign-info-cause-logo {
-    display: none;
 }
 
 /* Cause details: open on the page background, lined up with the cards' left edge */
@@ -2717,6 +2922,112 @@ html.jj-tv-mode body {
     display: none;
 }
 
+/* The donation match card is on a campaign's page, and in TV mode (campaigns and team events) it replaces the status while donations are being matched */
+#embedContainer.campaign-tracker.team-event-scope:not(.tv-mode) .match-stat-card,
+#embedContainer.campaign-tracker.tv-mode:not(.has-active-match) .match-stat-card,
+#embedContainer.campaign-tracker.tv-mode.has-active-match .status-stat-card {
+    display: none !important;
+}
+
+/* Who is matching (TV mode only) */
+#embedContainer .match-sponsor {
+    max-width: 100%;
+    margin-top: 12px;
+    min-width: 0;
+}
+
+#embedContainer .match-sponsor-name {
+    display: block;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #3f3f3f;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+/* How much of the match pledges has been used: a bar in the cause's colour, with the amounts inside it */
+#embedContainer .match-progress {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 26px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(var(--cause-rgb), 0.15);
+}
+
+#embedContainer .match-progress-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--match-progress, 0%);
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--cause-gradient-start) 0%, var(--cause-gradient-end) 100%);
+    transition: width 0.3s ease;
+}
+
+#embedContainer .match-progress-text {
+    position: relative;
+    padding: 0 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--cause-accent);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    font-feature-settings: 'tnum';
+}
+
+/* The same text in the fill's text colour, cut to the filled part of the bar */
+#embedContainer .match-progress-text.match-progress-text-filled {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cause-text);
+    clip-path: inset(0 calc(100% - var(--match-progress, 0%)) 0 0);
+    transition: clip-path 0.3s ease;
+}
+
+/* TV mode: the match card has more lines than the other cards, so its value is a little smaller to fit the card */
+#embedContainer.tv-mode .top-stat-cards .match-stat-card .stat-value {
+    font-size: min(calc(var(--tv) * 6.8), 22cqi) !important;
+}
+
+#embedContainer.tv-mode .match-sponsor {
+    margin-top: calc(var(--tv) * 1);
+}
+
+#embedContainer.tv-mode .match-sponsor-name {
+    font-size: calc(var(--tv) * 2.2);
+}
+
+#embedContainer.tv-mode .match-progress {
+    height: calc(var(--tv) * 3.6);
+    margin-top: calc(var(--tv) * 1);
+}
+
+#embedContainer.tv-mode .match-progress-text {
+    padding: 0 calc(var(--tv) * 1.2);
+    font-size: calc(var(--tv) * 1.9);
+}
+
+/* The stat cards' values are centred in the space under their headers */
+#embedContainer.campaign-tracker:not(.tv-mode) .top-stat-cards .stat-card .stat-body {
+    margin-top: auto;
+    margin-bottom: auto;
+}
+
+#embedContainer.campaign-tracker:not(.tv-mode) .top-stat-cards .stat-card .stat-value {
+    margin-top: 0;
+}
+
 #embedContainer .stat-value.stat-value-muted {
     color: #999;
 }
@@ -2725,28 +3036,28 @@ html.jj-tv-mode body {
     color: #e21212;
 }
 
-/* Progress towards the goal, under the amount raised */
+/* Progress towards the goal, under the amount raised (the text moves under the bar when there isn't room beside it) */
 #embedContainer .main-stat-goal {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 10px 16px;
     width: 100%;
-    margin-top: 18px;
+    margin-top: 24px;
 }
 
 #embedContainer .main-stat-goal-track {
-    flex: 1;
-    max-width: 360px;
-    height: 10px;
+    flex: 1 1 220px;
+    height: 16px;
     overflow: hidden;
-    border-radius: 5px;
+    border-radius: 8px;
     background: rgba(0, 0, 0, 0.18);
 }
 
 #embedContainer .main-stat-goal-fill {
     height: 100%;
     width: 0;
-    border-radius: 5px;
+    border-radius: 8px;
     background: var(--cause-text);
     transition: width 0.3s ease;
 }
@@ -2757,8 +3068,8 @@ html.jj-tv-mode body {
 
 #embedContainer .main-stat-goal-text {
     color: var(--cause-text);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 19px;
+    font-weight: 700;
     white-space: nowrap;
     font-feature-settings: 'tnum';
 }
@@ -2797,27 +3108,27 @@ html.jj-tv-mode body {
     white-space: nowrap;
 }
 
+/* The owner and cause, then the social links, on one line (wrapping under it when there isn't room) */
+#embedContainer .campaign-info-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-top: 8px;
+}
+
 #embedContainer .campaign-info-cause {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-top: 8px;
+    min-width: 0;
     color: #3f3f3f;
     font-size: 14px;
     font-weight: 600;
     line-height: 1;   /* A tight line box, so the name, bar and logo centre on each other */
 }
 
-/* The cause's bare logo (or the Jingle Jam logo): a fixed height, with the width following the logo's shape */
-#embedContainer .campaign-info-cause img {
-    width: auto;
-    height: 22px;
-    max-width: 110px;
-    flex: none;
-    object-fit: contain;
-}
-
-/* The Jingle Jam logo is wide, so it keeps its shape */
 #embedContainer .campaign-info-owner-name {
     min-width: 0;
     line-height: 1.3;   /* Taller than the row's line box, so letters like g and y aren't cut off by the overflow */
@@ -2826,20 +3137,22 @@ html.jj-tv-mode body {
     white-space: nowrap;
 }
 
-/* A short rounded bar between the name and the logo */
-#embedContainer .campaign-info-separator {
-    flex: none;
-    width: 2px;
-    height: 1.1em;
-    border-radius: 1px;
-    background: rgba(0, 0, 0, 0.18);
-}
-
 #embedContainer .campaign-social {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 14px;
-    margin-top: 12px;
+}
+
+/* A short rounded bar between the owner and the social links */
+#embedContainer .campaign-social::before {
+    content: '';
+    flex: none;
+    width: 2px;
+    height: 20px;
+    margin-right: -4px;   /* With the gap, the bar sits the same distance from the name and the first icon */
+    border-radius: 1px;
+    background: rgba(0, 0, 0, 0.18);
 }
 
 /* Links, and usernames that copy on click, look the same */
@@ -2870,15 +3183,10 @@ html.jj-tv-mode body {
     height: auto;
 }
 
-/* Donors, donation matches and rewards use the campaign list's cards, but aren't links */
+/* Donors and donation matches use the campaign list's cards, but aren't links */
 #embedContainer .campaign-item.static-item:hover {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
     border-left-width: 4px;
-}
-
-#embedContainer .campaign-badge.reward-remaining {
-    background: #eef2ff;
-    color: #3730a3;
 }
 
 @media screen and (min-width: 769px) {
@@ -2913,20 +3221,15 @@ html.jj-tv-mode body {
     display: none;
 }
 
+#embedContainer.tv-mode .campaign-info-row {
+    margin-top: calc(var(--tv) * 0.8);
+}
+
 #embedContainer.tv-mode .campaign-info-cause {
     gap: calc(var(--tv) * 1.6);
-    margin-top: calc(var(--tv) * 0.8);
     font-size: calc(var(--tv) * 2.9);
 }
 
-#embedContainer.tv-mode .campaign-info-separator {
-    display: none;
-}
-
-#embedContainer.tv-mode .campaign-info-cause img {
-    height: calc(var(--tv) * 2.9);
-    max-width: calc(var(--tv) * 20);
-}
 
 #embedContainer.tv-mode.campaign-tracker .cause-info-content .campaign-name-row {
     gap: calc(var(--tv) * 1.4);
@@ -2948,22 +3251,23 @@ html.jj-tv-mode body {
 }
 
 #embedContainer.tv-mode .main-stat-goal {
-    gap: calc(var(--tv) * 1.6);
-    margin-top: calc(var(--tv) * 2);
+    flex-wrap: nowrap;
+    gap: calc(var(--tv) * 2.2);
+    margin-top: calc(var(--tv) * 2.6);
 }
 
 #embedContainer.tv-mode .main-stat-goal-track {
-    max-width: none;
-    height: calc(var(--tv) * 1.2);
-    border-radius: calc(var(--tv) * 0.6);
+    flex: 1;
+    height: calc(var(--tv) * 2.2);
+    border-radius: calc(var(--tv) * 1.1);
 }
 
 #embedContainer.tv-mode .main-stat-goal-fill {
-    border-radius: calc(var(--tv) * 0.6);
+    border-radius: calc(var(--tv) * 1.1);
 }
 
 #embedContainer.tv-mode .main-stat-goal-text {
-    font-size: calc(var(--tv) * 2.4);
+    font-size: calc(var(--tv) * 3.4);
 }
 
 /* Donors only have a name and an amount, so their ticker items are narrower than campaigns */
@@ -3492,87 +3796,9 @@ body.jj-search-open {
     }
 }
 
-/* Campaign tracker: the goal has its own card, and TV mode (which has no room for it) shows it under the amount raised */
-#embedContainer.campaign-tracker:not(.tv-mode) .main-stat-goal,
-#embedContainer.campaign-tracker.tv-mode .campaign-goal-card,
+/* Campaign tracker: TV mode has no room for the team cards */
 #embedContainer.campaign-tracker.tv-mode .campaign-team-cards {
     display: none !important;
-}
-
-#embedContainer .ui.segment.campaign-goal-card {
-    margin: 0 0 30px 0 !important;
-    padding: 28px 32px;
-    border: none !important;
-    border-radius: 12px;
-    background: white;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
-}
-
-#embedContainer .campaign-goal-card .stat-header {
-    margin-bottom: 0;
-}
-
-#embedContainer .goal-card-row {
-    display: flex;
-    align-items: center;
-    gap: 28px;
-    margin-top: 18px;
-}
-
-#embedContainer .goal-card-percent {
-    min-width: 110px;
-    color: var(--cause-accent);
-    font-size: 42px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -1px;
-    font-feature-settings: 'tnum';
-}
-
-#embedContainer .goal-card-detail {
-    flex: 1;
-    min-width: 0;
-}
-
-#embedContainer .goal-card-track {
-    height: 14px;
-    overflow: hidden;
-    border-radius: 7px;
-    background: #f0f0f0;
-}
-
-#embedContainer .goal-card-fill {
-    width: 0;
-    height: 100%;
-    border-radius: 7px;
-    background: var(--cause-color);
-    transition: width 0.3s ease;
-}
-
-#embedContainer .goal-card-text {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px 16px;
-    margin-top: 10px;
-    color: #555;
-    font-size: 15px;
-    font-weight: 600;
-    font-feature-settings: 'tnum';
-}
-
-#embedContainer .goal-card-remaining i.icon {
-    margin: 0 4px 0 0;
-    height: auto;
-}
-
-#embedContainer .campaign-goal-card.goal-met .goal-card-fill {
-    background: linear-gradient(90deg, #21ba45 0%, #2ecc71 100%);
-}
-
-#embedContainer .campaign-goal-card.goal-met .goal-card-percent,
-#embedContainer .campaign-goal-card.goal-met .goal-card-remaining {
-    color: #1e9e3c;
 }
 
 /* Donate is the main action, so it's a filled button in the cause's colour */
@@ -3652,25 +3878,27 @@ body.jj-search-open {
     margin-bottom: 0;
 }
 
+#embedContainer .campaign-team-members {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: #555;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#embedContainer .campaign-team-members i.icon {
+    margin: 0;
+    height: auto;
+    font-size: 0.9em;
+}
+
 #embedContainer .campaign-team-card .cause-link {
     margin-right: 4px;
 }
 
 @media screen and (max-width: 768px) {
-    #embedContainer .ui.segment.campaign-goal-card {
-        padding: 22px;
-    }
-
-    #embedContainer .goal-card-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 14px;
-    }
-
-    #embedContainer .goal-card-percent {
-        font-size: 34px;
-    }
-
     #embedContainer .ui.segment.cause-info.campaign-team-card {
         flex-wrap: nowrap;
     }
@@ -3696,7 +3924,7 @@ body.jj-search-open {
     line-height: 1;
 }
 
-/* Campaign tracker: cards shown only in TV mode (the latest donation), or only outside it (the donation match) */
+/* Campaign tracker: cards shown only in TV mode (the latest donation), or only outside it (a team event's campaign count) */
 #embedContainer.campaign-tracker:not(.tv-mode) .tv-only,
 #embedContainer.campaign-tracker.tv-mode .tv-hidden,
 #embedContainer.campaign-tracker.tv-mode .donor-columns {
