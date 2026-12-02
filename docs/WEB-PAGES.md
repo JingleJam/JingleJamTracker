@@ -100,20 +100,19 @@ The cards stack into a single column, and each campaign's total and goal move be
 
 | Section | Shows |
 |---|---|
-| **Raised by {owner}** | The fundraiser's total (with progress towards its goal in TV mode) |
-| **Donation Match** and **Status** (campaigns) | The current match multiplier (e.g. 2×) with how much has been matched, and whether the campaign is live. In the [TV view](#tv-view), **Latest Donation** (the newest donation's amount and donor) takes Donation Match's place. |
-| **Campaigns** and **Live Now** (team events) | Number of campaigns supporting the team event and the team's member count, and how many of those campaigns are live |
-| **Goal** | The percentage of the goal raised, a progress bar, the amount raised against the goal, and how much is left (or **Goal reached**). Hidden when there's no goal. |
-| **Details** | Avatar, name, the description on one line (hover it for the full text), then **{owner} | {cause logo}**: the user (or a team event's team) and the logo of the cause it supports, or the Jingle Jam logo if it supports every cause (hover the logo for the cause's name), and social media links (hover an icon to see the username or address; one that isn't a web address, usually a username, is copied when clicked). A **Donate** button opens the fundraiser on Tiltify, and a campaign links to its owner's Tiltify page. |
-| **Team** / **Team event** | The team the fundraiser belongs to (opens the team on Tiltify), and the team event a campaign supports (opens the team event's tracker). Hidden when there are none. |
+| **Header** | The Jingle Jam logo, then the logo of the cause the fundraiser supports (none if it supports every cause), which opens the [cause tracker](#cause-tracker). The [TV view](#tv-view) shows the cause's logo too, but not as a link. |
+| **Raised by {owner}** | The fundraiser's total, with a progress bar and the percentage of its goal raised underneath (no bar when there's no goal) |
+| **Donation Match** and **Status** (campaigns) | The current match multiplier (e.g. 2×), a bar for how much of the match pledges has been used, and whether the campaign is live |
+| **Campaigns** and **Live Now** (team events) | Number of campaigns supporting the team event (and how many have a donation match), and how many of those campaigns are live |
+| **Details** | Avatar, name, the description on one line (hover it for the full text), then **{owner} | {social links}** on one line: the user (or a team event's team) and social media links (hover an icon to see the username or address; one that isn't a web address, usually a username, is copied when clicked). A **Donate** button opens the fundraiser on Tiltify, and a campaign links to its owner's Tiltify page. |
+| **Team** / **Team event** | The team the fundraiser belongs to (opens the team on Tiltify; a team event's team card also shows its member count), and the team event a campaign supports (opens the team event's tracker). Hidden when there are none. |
 | **Donation Matches** | Each active match: who is matching, how much of their pledge has been used, and when it ends. Hidden when there are none. |
 | **Campaigns** (team events) | Every campaign supporting the team event, in the same style as the cause tracker's top campaigns |
 | **Top Donors** and **Latest Donations** | Side by side at the bottom of the page: the top 25 donors (each donor's donations added together; some fundraisers turn their donor leaderboard off on Tiltify, and the page says so), and the 25 most recent donations with each donor's comment |
-| **Rewards** | The fundraiser's own rewards (not the Games Collection). Hidden when there are none. |
 
 An unknown ID shows **Campaign Not Found**.
 
-The live details (matches, rewards, donors, social links) come from Tiltify and can be up to 30 seconds old. See [`/api/v1/campaigns/{id}`](API.md#get-apiv1campaignsid).
+The live details (matches, donors, social links) come from Tiltify and can be up to 30 seconds old. See [`/api/v1/campaigns/{id}`](API.md#get-apiv1campaignsid).
 
 ---
 
@@ -131,6 +130,7 @@ The TV icon (🖥) next to the currency switch on any cause, campaign or team ev
 ![TV view](images/tv-mode.png)
 
 - The total is shown large, with the page's stat cards beside it.
+- For a campaign or team event, the stat cards are **Latest Donation** (the newest donation's amount and donor) and **Status** (campaigns) or **Live Now** (team events). While donations are being matched, **Donation Match** (the multiplier, who is matching, and a bar for how much of the pledges has been used) takes the place of Status or Live Now. The team cards and member count aren't shown.
 - A ticker scrolls along the bottom: the top campaigns for a cause, and the top donors for a campaign or team event. If a team event has its donor leaderboard turned off, its campaigns scroll instead.
 - Moving the mouse shows **home** and **search** buttons (top right). Search picks a different cause, campaign or team event to show, and **Esc** closes it. Home goes to the [home page](#home).
 - The mouse cursor and the buttons hide after 3 seconds without mouse movement.

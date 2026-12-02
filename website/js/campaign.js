@@ -4,7 +4,7 @@
         oldModel: null,
         fundraiserId: null,
         notFound: false,
-        causes: {},                 //Causes by id, for the cause logo and the number of causes
+        causes: {},                 //Causes by id, for the cause logo
         refreshTime: 10000,         //How often to wait for an API refresh
         waitTime: 5000,             //How long to wait for the data on the backend to be updated
         minRefreshTime: 5000,       //Minimum refresh time for the API
@@ -456,20 +456,18 @@
 
         $('#fundraiserAvatar').html(createAvatar(getAvatarUrl(fundraiser), getInitial(fundraiser.name)));
         $('#fundraiserName').text(fundraiser.name);
-        //The description on one line (the full text shows on hover), then the cause it supports
+        //The description on one line (the full text shows on hover), then the owner and social links
         $('#fundraiserDescription').text(fundraiser.description || '').attr('title', fundraiser.description || '').toggle(!!fundraiser.description);
-        //"<owner> | <cause logo>", with the Jingle Jam logo for fundraisers supporting every cause (the logo's hover names the cause). TV mode hides the logo.
-        let causeName = cause ? cause.name : getAllCausesText();
-        let causeLogo = cause
-            ? `<img class="campaign-info-cause-logo" src="${escapeHtml(safeUrl(cause.logo || cause.borderedLogo))}" alt="${escapeHtml(causeName)}" title="${escapeHtml(causeName)}" onerror="this.remove()">`
-            : `<img class="campaign-info-cause-logo" src="${escapeHtml(JingleJam.domain + '/assets/jingle-jam-2026-logo.webp')}" alt="${escapeHtml(causeName)}" title="${escapeHtml(causeName)}">`;
         let owner = isTeamEvent ? getOwnerName(fundraiser) : fundraiser.user.name;
         //A team icon for a team event's team, otherwise a user icon (only shown in TV mode)
         let ownerIcon = `<i class="${isTeamEvent ? 'users' : 'user'} icon campaign-info-owner-icon" aria-hidden="true"></i>`;
-        $('#fundraiserCause').html(`${ownerIcon}<span class="campaign-info-owner-name">${escapeHtml(owner)}</span><span class="campaign-info-separator" aria-hidden="true"></span>${causeLogo}`);
-        //TV mode shows the cause's logo beside the Jingle Jam logo instead (none for fundraisers supporting every cause)
+        $('#fundraiserCause').html(`${ownerIcon}<span class="campaign-info-owner-name">${escapeHtml(owner)}</span>`);
+        //The cause's logo sits beside the Jingle Jam logo (none for fundraisers supporting every cause), linking to the cause's tracker outside TV mode
         if (cause) {
-            $('#headerCauseLogo').attr({ src: safeUrl(cause.logo || cause.borderedLogo), alt: causeName, title: causeName }).off('error').on('error', function () { $(this).removeAttr('src'); });
+            $('#headerCauseLogo').attr({ src: safeUrl(cause.logo || cause.borderedLogo), alt: cause.name }).off('error').on('error', function () { $(this).removeAttr('src'); });
+            $('#headerCauseLink').attr('title', cause.name);
+            if (!JingleJam.tvPage)
+                $('#headerCauseLink').attr('href', JingleJam.domain + '/causes/' + encodeURIComponent(cause.slug || cause.id));
         } else {
             $('#headerCauseLogo').removeAttr('src');
         }
@@ -484,17 +482,11 @@
         setCauseColors(cause && cause.color);
     }
 
-    //e.g. "Raising for all 8 causes" (without the number if the causes couldn't be loaded)
-    function getAllCausesText() {
-        let count = Object.keys(JingleJam.causes).length;
-        return count > 0 ? `Raising for all ${count} causes` : 'Raising for all causes';
-    }
-
-    //Cards for the team the fundraiser belongs to (its page on Tiltify) and the team event it supports (its tracker)
+    //Cards for the team the fundraiser belongs to (its page on Tiltify, with a team event's member count) and the team event it supports (its tracker)
     function setTeamCards(fundraiser) {
         let cards = '';
         if (fundraiser.team) {
-            cards += createTeamCard('Team', fundraiser.team, safeUrl(fundraiser.team.url), true, 'View team');
+            cards += createTeamCard('Team', fundraiser.team, safeUrl(fundraiser.team.url), true, 'View team', '<div class="campaign-team-members" id="teamMemberCount" style="display: none;"></div>');
         }
         if (fundraiser.teamEvent) {
             cards += createTeamCard('Team event', fundraiser.teamEvent, JingleJam.domain + '/campaigns/' + encodeURIComponent(fundraiser.teamEvent.id), false, 'View team event');
@@ -502,13 +494,14 @@
         $('#teamCards').html(cards).toggle(cards.length > 0);
     }
 
-    function createTeamCard(label, team, url, external, action) {
+    function createTeamCard(label, team, url, external, action, details = '') {
         return `
             <a class="ui segment cause-info campaign-team-card" href="${escapeHtml(url)}"${external ? ' target="_blank" rel="noopener"' : ''}>
               <div class="campaign-avatar">${createAvatar(team.avatar, getInitial(team.name))}</div>
               <div class="cause-info-content">
                 <div class="campaign-team-label">${escapeHtml(label)}</div>
                 <div class="cause-info-name">${escapeHtml(team.name)}</div>
+                ${details}
               </div>
               <div class="cause-link">${escapeHtml(action)}<i class="${external ? 'external alternate' : 'arrow right'} icon"></i></div>
             </a>`;
@@ -1002,39 +995,9 @@
         }).join(''));
     }
 
-    //Shows the fundraiser's own rewards
-    function updateRewards() {
-        let rewards = JingleJam.model.rewards || [];
-        $('#rewardsCard').toggle(rewards.length > 0);
-
-        setHtmlIfChanged('#rewardList', rewards.map(reward => {
-            let left = reward.remaining !== null && reward.quantity !== null
-                ? `<span class="campaign-badge reward-remaining">${formatInt(reward.remaining)} of ${formatInt(reward.quantity)} left</span>`
-                : '';
-            return `
-            <div class="campaign-item static-item no-rank no-progress">
-              <div class="campaign-avatar">${reward.image ? createAvatar(reward.image, '') : createAvatar(null, null, 'gift')}</div>
-              <div class="campaign-content">
-                <div class="campaign-name-row">
-                  <div class="campaign-name">${escapeHtml(reward.name)}</div>
-                  <div class="campaign-badges">${left}</div>
-                </div>
-                ${reward.description ? `<div class="campaign-owner">${escapeHtml(reward.description)}</div>` : ''}
-              </div>
-              <div class="campaign-total">
-                <span class="raised-total">${escapeHtml(formatCurrency(toCurrency(reward.amount)))}</span>
-                <div class="raised-label">OR MORE</div>
-              </div>
-            </div>`;
-        }).join(''));
-    }
-
     //Shows the progress towards the fundraiser's goal under the amount raised
     function updateGoal() {
         let fundraiser = JingleJam.model.fundraiser;
-        updateGoalCard(fundraiser);
-
-        //TV mode has no room for the goal card, so it shows the progress under the amount raised instead
         let showGoal = fundraiser.goal > 0 && !JingleJam.isWaiting();
         $('#mainGoal').toggle(showGoal);
         if (!showGoal)
@@ -1047,30 +1010,20 @@
         $('#mainGoalText').html((goalMet ? '<i class="check circle icon"></i>' : '') + escapeHtml(`${formatInt(percentage)}% of ${formatCurrency(toCurrency(fundraiser.goal))} goal`));
     }
 
-    //The goal card: percentage, progress bar, and how much is left to raise
-    function updateGoalCard(fundraiser) {
-        let hasGoal = fundraiser.goal > 0;
-        $('#goalCard').toggle(hasGoal);
-        if (!hasGoal)
-            return;
-
-        let goalMet = fundraiser.raised >= fundraiser.goal;
-        let percentage = Math.floor((fundraiser.raised / fundraiser.goal) * 100);
-        $('#goalCard').toggleClass('goal-met', goalMet);
-        $('#goalPercent').text(formatInt(percentage) + '%');
-        $('#goalFill').css('width', Math.min(percentage, 100) + '%');
-        $('#goalRaised').text(`${formatCurrency(toCurrency(fundraiser.raised))} of ${formatCurrency(toCurrency(fundraiser.goal))}`);
-        $('#goalRemaining').html(goalMet
-            ? '<i class="check circle icon"></i>Goal reached'
-            : escapeHtml(`${formatCurrency(toCurrency(fundraiser.goal - fundraiser.raised))} to go`));
-    }
-
-    //Sets the stat cards: donation match (latest donation in TV mode) and status for a campaign, campaign counts for a team event
+    //Sets the stat cards: donation match and status for a campaign, campaign counts for a team event.
+    //TV mode shows the latest donation first, then the status (or the donation match while donations are being matched).
     function updateStatCards(instant) {
         let fundraiser = JingleJam.model.fundraiser;
-        //The TV page leaves out a team event's live badge
-        let tvTeamEvent = JingleJam.tvPage && JingleJam.isTeamEvent();
-        $('#fundraiserBadges').html(createCampaignBadges(tvTeamEvent ? { donationMatchMultiplier: fundraiser.donationMatchMultiplier } : fundraiser));
+        //Only the live badge, since the Donation Match card shows the match (the TV page leaves out a team event's live badge too)
+        let showLive = fundraiser.live && !(JingleJam.tvPage && JingleJam.isTeamEvent());
+        $('#fundraiserBadges').html(createCampaignBadges({ live: showLive }));
+
+        //The newest donation, shown in TV mode in place of the donation match (campaigns) or the campaign count (team events)
+        let latest = (JingleJam.model.latestDonations || [])[0];
+        $('#latestDonationValue').text(latest ? formatCurrency(toCurrency(latest.amount)) : 'None').toggleClass('stat-value-muted', !latest);
+        $('#latestDonationName').text(latest ? latest.name : '').toggle(!!latest);
+
+        updateMatchCard(fundraiser);
 
         if (JingleJam.isTeamEvent()) {
             let campaigns = JingleJam.model.campaigns;
@@ -1083,31 +1036,55 @@
                 animateCount('#embedContainer #liveCampaignCount', formatInt, campaigns.live);
             }
 
-            let members = JingleJam.model.teamMemberCount;
-            //The TV page leaves out the matching donations count
-            let matching = JingleJam.tvPage ? 0 : campaigns.items.filter(campaign => campaign.donationMatchMultiplier > 1).length;
-            let activity = (members ? `<span><i class="users icon"></i>${formatInt(members)} team members</span>` : '')
-                + (matching > 0 ? `<span class="activity-matching"><i class="handshake icon"></i>${formatInt(matching)} matching donations</span>` : '');
-            $('#campaignActivity').html(activity).toggle(activity.length > 0);
+            let matching = campaigns.items.filter(campaign => campaign.donationMatchMultiplier > 1).length;
+            $('#campaignActivity')
+                .html(matching > 0 ? `<span class="activity-matching"><i class="handshake icon"></i>${formatInt(matching)} matching donations</span>` : '')
+                .toggle(matching > 0);
             return;
         }
 
-        let multiplier = fundraiser.donationMatchMultiplier || 1;
-        $('#matchValue').text(multiplier > 1 ? formatInt(multiplier) + '×' : 'None').toggleClass('stat-value-muted', multiplier <= 1);
+        $('#statusValue').text(fundraiser.live ? 'Live' : 'Offline').toggleClass('stat-value-live', fundraiser.live).toggleClass('stat-value-muted', !fundraiser.live);
+    }
 
+    //The donation match card: the multiplier, and a bar for how much of the pledges has been matched.
+    //TV mode only shows it while donations are being matched, in place of the status, and names who is matching.
+    function updateMatchCard(fundraiser) {
         let matches = JingleJam.model.donationMatches || [];
+        //Each active match adds 1× (the campaign list's multiplier and the match details refresh separately, so use whichever is newer)
+        let multiplier = Math.max(fundraiser.donationMatchMultiplier || 1, matches.length + 1);
+        let active = multiplier > 1;
+
+        $('#embedContainer').toggleClass('has-active-match', active);
+        $('#matchValue').text(active ? formatInt(multiplier) + '×' : 'None').toggleClass('stat-value-muted', !active);
+
+        //Set display directly rather than with toggle(), which sets display: block if the page is still hidden while loading
+        let sponsors = [...new Set(matches.map(match => match.matchedBy).filter(Boolean))];
+        $('#matchSponsorName').text(formatSponsors(sponsors));
+        $('#matchSponsor').css('display', sponsors.length > 0 ? '' : 'none');
+
+        //The bar fills as the pledges are used up
         let matched = matches.reduce((sum, match) => sum + match.matched, 0);
         let pledged = matches.reduce((sum, match) => sum + match.pledged, 0);
-        $('#matchActivity')
-            .html(matches.length > 0 ? `<span class="activity-matching">${escapeHtml(`${formatCurrency(toCurrency(matched))} of ${formatCurrency(toCurrency(pledged))} matched`)}</span>` : '')
-            .toggle(matches.length > 0);
+        //The text is in the bar twice: one copy over the empty part, and one in the fill's text colour shown only over the fill
+        $('#matchProgress')
+            .toggle(pledged > 0)
+            .css('--match-progress', (pledged > 0 ? Math.min((matched / pledged) * 100, 100) : 0) + '%');
+        $('#matchProgress .match-progress-text').text(`${formatCurrency(toCurrency(matched))} of ${formatCurrency(toCurrency(pledged))} matched`);
+    }
 
-        //The newest donation, shown in TV mode in place of the donation match
-        let latest = (JingleJam.model.latestDonations || [])[0];
-        $('#latestDonationValue').text(latest ? formatCurrency(toCurrency(latest.amount)) : 'None').toggleClass('stat-value-muted', !latest);
-        $('#latestDonationName').text(latest ? latest.name : '').toggle(!!latest);
+    //e.g. "Alice", "Alice & Bob", or "Alice & 2 others"
+    function formatSponsors(sponsors) {
+        if (sponsors.length <= 2)
+            return sponsors.join(' & ');
+        return `${sponsors[0]} & ${sponsors.length - 1} others`;
+    }
 
-        $('#statusValue').text(fundraiser.live ? 'Live' : 'Offline').toggleClass('stat-value-live', fundraiser.live).toggleClass('stat-value-muted', !fundraiser.live);
+    //A team event's member count, on its team card (which the TV page doesn't show)
+    function updateTeamMembers() {
+        let members = JingleJam.model.teamMemberCount;
+        $('#teamMemberCount')
+            .html(members ? `<i class="users icon"></i>${escapeHtml(formatInt(members) + (members === 1 ? ' team member' : ' team members'))}` : '')
+            .toggle(!!members);
     }
 
     function updateCounts(instant = false) {
@@ -1157,11 +1134,11 @@
 
         updateGoal();
         updateStatCards(instant);
+        updateTeamMembers();
         updateMatches();
         updateDonors(instant);
         updateLatestDonations();
         updateCampaigns(instant);
-        updateRewards();
         updateTicker();
 
         $('#labelDate').text('Last Updated: ' + new Date(JingleJam.model.meta.updatedAt).toLocaleString());
@@ -1215,7 +1192,7 @@
         }, Math.max(getNextUpdateTime(), JingleJam.minRefreshTime));
     }
 
-    //Load the causes once, for the logo of the fundraiser's cause and the number of causes
+    //Load the causes once, for the logo of the fundraiser's cause
     async function loadCauses() {
         try {
             const response = await fetchWithTimeout(JingleJam.domain + '/api/v1/causes');
