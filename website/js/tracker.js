@@ -808,6 +808,18 @@
         }
 
         if (myChart) {
+            // Legend toggles live on Chart.js dataset metadata, which is tied to the
+            // dataset objects being replaced here. Carry hidden years across by label.
+            const hiddenYears = new Set();
+            myChart.data.datasets.forEach((ds, i) => {
+                if (!myChart.isDatasetVisible(i))
+                    hiddenYears.add(ds.label);
+            });
+            data.datasets.forEach(ds => {
+                if (hiddenYears.has(ds.label))
+                    ds.hidden = true;
+            });
+
             myChart.data = data;
             myChart.update('none');
             return;
